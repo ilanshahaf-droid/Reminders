@@ -424,6 +424,7 @@ async function textPng(a, PW) {
 
 async function save() {
   closeEditor(false);
+  if (pwProtected) throw new Error('שמירת סימונים בקובץ מוגן בסיסמה עוד לא נתמכת');
   const out = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
   const list = out.getPages();
   const acro = new Set(fields.filter(f => f.src === 'acro' && filledF(f) && f.value !== f.orig).map(f => f.name));
@@ -672,6 +673,30 @@ function bindSearch() {
   $('sx').onclick = () => { $('sbar').classList.add('hide'); $('sq').value = ''; runSearch(); };
 }
 
+
+/* ---------- password-protected PDFs: ask for the file password in a popup ---------- */
+let pwProtected = false;
+function askPassword(wrong) {
+  return new Promise(res => {
+    const m = $('pwModal'), i = $('pwIn');
+    $('pwErr').classList.toggle('hide', !wrong); i.value = ''; i.type = 'password'; $('pwShow').checked = false;
+    m.classList.remove('hide'); setTimeout(() => i.focus(), 80);
+    const done = v => { m.classList.add('hide'); $('pwOk').onclick = $('pwCancel').onclick = null; i.onkeydown = null; res(v); };
+    $('pwOk').onclick = () => { if (i.value) done(i.value); };
+    $('pwCancel').onclick = () => done(null);
+    i.onkeydown = e => { if (e.key === 'Enter' && i.value) done(i.value); };
+    $('pwShow').onchange = () => { i.type = $('pwShow').checked ? 'text' : 'password'; };
+  });
+}
+async function openPdfWithPassword(data) {
+  const task = pdfjsLib.getDocument({ data, useSystemFonts: true, isEvalSupported: false });
+  task.onPassword = (update, reason) => {
+    pwProtected = true;
+    askPassword(reason === 2).then(p => { if (p == null) update(new Error('cancel')); else update(p); });
+  };
+  return task.promise;
+}
+
 /* ---------- entry points ---------- */
 window.PV = {
   findOpen() { $('sbar').classList.remove('hide'); $('sq').focus(); },
@@ -680,7 +705,7 @@ window.PV = {
     loadSigs();
     try {
       bytes = b64ToBytes(A().docData());
-      doc = await pdfjsLib.getDocument({ data: bytes.slice(), useSystemFonts: true, isEvalSupported: false }).promise;
+      doc = await openPdfWithPassword(bytes.slice());
       await buildPages(); bindBar(); bindFill(); bindSearch(); bindPinch(); setTool('scroll'); $('zl').textContent = '100%';
       A().opened();
       try {
@@ -691,7 +716,7 @@ window.PV = {
       } catch (_) {}
       detectAll().catch(() => {});
     } catch (e) {
-      A().toast(e && e.name === 'PasswordException' ? 'הקובץ מוגן בסיסמה' : 'פתיחת ה-PDF נכשלה');
+      A().toast(e && e.name === 'PasswordException' ? 'הקובץ מוגן בסיסמה – לא הוזנה סיסמה' : 'פתיחת ה-PDF נכשלה');
     }
   },
   async save() {

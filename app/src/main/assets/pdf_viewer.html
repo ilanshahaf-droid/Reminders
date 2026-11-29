@@ -49,6 +49,11 @@ button{font:inherit;color:var(--fg)}
 .hide{display:none!important}
 #sbar{display:flex;gap:6px;align-items:center;padding:6px;background:var(--bar);border-bottom:1px solid #0002}#sbar input{flex:1;height:36px;border-radius:10px;border:1px solid #8886;padding:0 10px;font-size:16px;background:transparent;color:var(--fg)}#sbar button{border:0;border-radius:10px;background:var(--chip);height:36px;padding:0 12px}#scnt{font-size:13px;color:var(--sub,#778)}
 .hit{position:absolute;background:#ffd60066;outline:1px solid #ffb300;z-index:3;pointer-events:none}.hit.cur{background:#ff980088;outline:2px solid #ff6d00}
+#pwModal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:60}
+#pwModal .box{background:var(--bar);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:10px;width:min(88vw,360px)}
+#pwModal input[type=password],#pwModal input[type=text]{font-size:18px;padding:10px;border:1px solid #0004;border-radius:10px;background:var(--bg);color:var(--fg)}
+#pwModal .row{display:flex;gap:8px;justify-content:flex-end}#pwModal button{border:0;border-radius:10px;background:var(--chip);height:40px;padding:0 18px;font-size:15px}#pwOk{background:var(--acc)!important;color:#fff!important}
+#pwErr{color:#dc2626;font-size:14px}
 #sigModal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:50}
 #sigModal .box{background:var(--bar);border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:center}
 #sigCv{background:repeating-linear-gradient(#fff,#fff 219px,#9aa 219px,#9aa 220px);border-radius:10px;touch-action:none}
@@ -73,6 +78,11 @@ button{font:inherit;color:var(--fg)}
     <button id="zout" aria-label="הקטן">➖</button><span class="zl" id="zl">100%</span><button id="zin" aria-label="הגדל">➕</button>
   </div>
 </div>
+<div id="pwModal" class="hide"><div class="box"><div style="font-weight:700;font-size:18px">🔒 הקובץ מוגן בסיסמה</div>
+  <div id="pwErr" class="hide">הסיסמה שגויה, נסה שוב</div>
+  <input id="pwIn" type="password" placeholder="סיסמת הקובץ" autocomplete="off" dir="ltr">
+  <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input id="pwShow" type="checkbox">הצג סיסמה</label>
+  <div class="row"><button id="pwCancel">ביטול</button><button id="pwOk">פתיחה</button></div></div></div>
 <div id="mdModal" class="hide"><div class="box"><div style="font-weight:700">הפרטים שלי (למילוי אוטומטי)</div>
   <input id="mdName" placeholder="שם מלא" autocomplete="off"><input id="mdTz" placeholder="מספר תעודת זהות" inputmode="numeric" autocomplete="off">
   <div class="row"><button id="mdCancel">ביטול</button><button id="mdOk">שמירה</button></div></div></div>
