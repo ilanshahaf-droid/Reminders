@@ -257,6 +257,7 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
     var showSettings by remember { mutableStateOf(false) }
     var showCats by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
+    var bigAsk by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -417,7 +418,7 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                     if (Sync.configured(ctx)) Text(
                                         syncStatus, style = MaterialTheme.typography.bodySmall,
                                         color = if (syncStatus.startsWith("❌")) cs.error else cs.onSurfaceVariant,
-                                        modifier = Modifier.clickable { showSync = true }
+                                        modifier = Modifier.clickable { if (syncStatus.contains("6MB")) bigAsk = true else showSync = true }
                                     )
                                 }
                                 Surface(shape = RoundedCornerShape(28.dp), color = cs.surface, shadowElevation = 2.dp) {
@@ -680,6 +681,18 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
         onEmpty = { scope.launch { trash.forEach { Reminders.purge(ctx, it) } }; showTrash = false }
     )
     if (showSync) SyncDialog { showSync = false }
+    if (bigAsk) AlertDialog(
+        onDismissRequest = { bigAsk = false },
+        title = { Text("מסמך גדול מדי לסנכרון") },
+        text = { Text("מסמכים גדולים מ-6MB נשארים רק בטלפון ולא מגובים בענן. להמשיך להציג את ההערה הזו?") },
+        confirmButton = { TextButton({ bigAsk = false }) { Text("השאר") } },
+        dismissButton = {
+            Row {
+                TextButton({ bigAsk = false; showSync = true }) { Text("הגדרות סנכרון") }
+                TextButton({ bigAsk = false; Sync.hideBigNote(ctx) }) { Text("הסתר את ההערה") }
+            }
+        }
+    )
     if (showBulkSchedule) {
         val sel = tasks.filter { it.id in selected }
         val init = if (sel.isNotEmpty() && sel.all { it.repeat == "SCHEDULE" } && sel.map { it.schedule() }.distinct().size == 1)
@@ -869,7 +882,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v199") },
+        title = { Text("הגדרות · v200") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }

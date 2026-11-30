@@ -320,13 +320,14 @@ object Sync {
                 f.setLastModified(ru); downloaded++
             }
         }
-        val tooBig = ArrayList<String>()
+        val tooBig = ArrayList<String>(); val bigAll = HashSet<String>()
+        val hiddenBig = (p.getStringSet("hiddenBig", emptySet()) ?: emptySet()).toSet()
         for ((name, f) in Docs.list(c).associateBy { it.name }) {
             if (name in gone) continue
             val ru = remoteMap[name]
             if (ru != null && f.lastModified() <= ru + 2000) continue
             if (name in remoteDeleted && ru != null && f.lastModified() <= ru) continue
-            if (f.length() > 6L * 1024 * 1024) { tooBig.add("${f.nameWithoutExtension} (${"%.1f".format(f.length() / 1048576.0)}MB)"); continue }
+            if (f.length() > 6L * 1024 * 1024) { bigAll.add(name); if (name in hiddenBig) continue; tooBig.add("${f.nameWithoutExtension} (${"%.1f".format(f.length() / 1048576.0)}MB)"); continue }
             val bytes = f.readBytes(); val mod = f.lastModified()
             val row = JSONObject().put("name", name).put("size", bytes.size).put("updated_at", mod).put("deleted", false)
                 .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
@@ -341,10 +342,21 @@ object Sync {
                 if (r.first !in 200..299) return "מסמכים: ${r.first} ${r.second.take(100)}"
             }
         }
-        p.edit().putStringSet("docsGone", emptySet()).apply()
+        p.edit().putStringSet("docsGone", emptySet()).putStringSet("bigDocs", bigAll).apply()
         if (downloaded > 0) p.edit().putLong("docsChangedAt", System.currentTimeMillis()).apply()
         return if (tooBig.isEmpty()) null else if (tooBig.size == 1) "המסמך ${tooBig[0]} גדול מ-6MB ולא סונכרן" else "${tooBig.size} מסמכים גדולים מ-6MB לא סונכרנו: ${tooBig.joinToString(", ")}"
     }
+
+    /** The user chose to stop showing the "document too big" note for the files that are too big right now. */
+    fun hideBigNote(c: Context) {
+        val p = prefs(c)
+        val big = p.getStringSet("bigDocs", emptySet()) ?: emptySet()
+        val hidden = (p.getStringSet("hiddenBig", emptySet()) ?: emptySet()) + big
+        val parts = (p.getString("status", "") ?: "").split(" · ").filterNot { it.removePrefix("⚠ ").contains("6MB") }.toMutableList()
+        if (parts.size > 1 && !parts[1].startsWith("⚠")) parts[1] = "⚠ " + parts[1]
+        p.edit().putStringSet("hiddenBig", hidden.toSet()).putString("status", parts.joinToString(" · ")).apply()
+    }
+    fun showBigNote(c: Context) { prefs(c).edit().remove("hiddenBig").apply() }
 
     suspend fun syncNow(c: Context): String = withContext(Dispatchers.IO) { mutex.withLock {
         val p = prefs(c)
