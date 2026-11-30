@@ -343,7 +343,7 @@ object Sync {
         }
         p.edit().putStringSet("docsGone", emptySet()).apply()
         if (downloaded > 0) p.edit().putLong("docsChangedAt", System.currentTimeMillis()).apply()
-        return if (tooBig.isEmpty()) null else if (tooBig.size == 1) "המסמך ${tooBig[0]} גדול מ-6MB ולא סונכרן" else "${tooBig.size} מסמכים גדולים מ-6MB לא סונכרנו: ${tooBig.joinToString(', ')}"
+        return if (tooBig.isEmpty()) null else if (tooBig.size == 1) "המסמך ${tooBig[0]} גדול מ-6MB ולא סונכרן" else "${tooBig.size} מסמכים גדולים מ-6MB לא סונכרנו: ${tooBig.joinToString(", ")}"
     }
 
     suspend fun syncNow(c: Context): String = withContext(Dispatchers.IO) { mutex.withLock {
