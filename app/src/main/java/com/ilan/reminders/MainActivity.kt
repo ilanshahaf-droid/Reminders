@@ -120,6 +120,15 @@ private fun takeTranscript(c: Context, i: Intent) {
 
 /** A Word / PDF file opened from another app ("Open with" or Share). */
 private fun takeEvent(c: Context, i: Intent) {
+    val tid = i.getLongExtra("openTask", Long.MIN_VALUE)
+    if (tid != Long.MIN_VALUE) {
+        i.removeExtra("openTask")
+        val app = c.applicationContext
+        Thread {
+            val t = runCatching { kotlinx.coroutines.runBlocking { AppDb.get(app).dao().get(tid) } }.getOrNull()
+            if (t != null) android.os.Handler(android.os.Looper.getMainLooper()).post { PendingOpen.task = t }
+        }.start()
+    }
     val id = i.getLongExtra("evId", Long.MIN_VALUE)
     if (id == Long.MIN_VALUE) return
     PendingOpen.evBegin = i.getLongExtra("evBegin", 0L); PendingOpen.evId = id
@@ -860,7 +869,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v197") },
+        title = { Text("הגדרות · v198") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
