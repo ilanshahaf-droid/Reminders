@@ -218,7 +218,7 @@ private fun TranscribeScreen(showId: Long?, onShown: () -> Unit, onFinish: () ->
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(items, key = { x -> x.id }) { item ->
-                    ItemCard(item, expanded = open == item.id, modelReady = ready != null,
+                    ItemCard(item, Transcripts.rev, expanded = open == item.id, modelReady = ready != null,
                         onToggle = { open = if (open == item.id) null else item.id }, onFinish = onFinish)
                 }
             }
@@ -314,11 +314,11 @@ private fun ModelCard(tick: Int, compact: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemCard(item: Transcripts.Item, expanded: Boolean, modelReady: Boolean, onToggle: () -> Unit, onFinish: () -> Unit) {
+private fun ItemCard(item: Transcripts.Item, @Suppress("UNUSED_PARAMETER") rev: Int, expanded: Boolean, modelReady: Boolean, onToggle: () -> Unit, onFinish: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var text by remember(item.id, item.status) { mutableStateOf(item.text) }
+    var text by remember(item.id, item.status, item.text) { mutableStateOf(item.text) }
     val edited = remember(item.id) { arrayOfNulls<String>(1) } // what the user actually typed (null = untouched)
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var confirmDel by remember { mutableStateOf(false) }

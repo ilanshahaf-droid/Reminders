@@ -243,13 +243,15 @@ object AudioDecode {
 /** Queue + history of voice-message transcriptions. Work runs in [TranscribeService] so it continues with the screen off. */
 object Transcripts {
     class Item(val id: Long, val path: String, val source: String, val name: String, val createdAt: Long,
-               var durationMs: Long = 0, var text: String = "", var status: String = "queued", var error: String = "",
-               var attempts: Int = 0, var stage: String = "", var diag: String = "")
+               @Volatile var durationMs: Long = 0, @Volatile var text: String = "", @Volatile var status: String = "queued", @Volatile var error: String = "",
+               @Volatile var attempts: Int = 0, @Volatile var stage: String = "", @Volatile var diag: String = "")
     // status: queued, running, done, error, cancelled
 
     // neverEqualPolicy: items are mutated in place (status, text...), so every reassignment must refresh the screen
     var items by mutableStateOf<List<Item>>(emptyList(), androidx.compose.runtime.neverEqualPolicy())
     var progress by mutableStateOf(0)
+    /** bumped on every change, so a card whose Item was mutated in place is recomposed (Compose would otherwise skip it) */
+    var rev by androidx.compose.runtime.mutableIntStateOf(0)
     var phase by mutableStateOf("")     // shown under the progress bar
     private var loaded = false
 
@@ -290,7 +292,7 @@ object Transcripts {
         store(c).writeText(a.toString())
     }
 
-    private fun touch(c: Context) { items = items.toList(); save(c) }
+    private fun touch(c: Context) { items = items.toList(); rev++; save(c) }
 
     /** Copies the shared audio into the app (WhatsApp's permission ends when the share screen closes) and queues it. */
     fun add(c: Context, uri: Uri, source: String): Item? {
