@@ -319,6 +319,7 @@ private fun ItemCard(item: Transcripts.Item, expanded: Boolean, modelReady: Bool
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
     var text by remember(item.id, item.status) { mutableStateOf(item.text) }
+    val edited = remember(item.id) { arrayOfNulls<String>(1) } // what the user actually typed (null = untouched)
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var confirmDel by remember { mutableStateOf(false) }
     DisposableEffect(item.id) { onDispose { player?.release(); player = null } }
@@ -361,7 +362,7 @@ private fun ItemCard(item: Transcripts.Item, expanded: Boolean, modelReady: Bool
             if (expanded) {
                 if (item.diag.isNotBlank()) Text(item.diag, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 if (item.status == "done" && item.text.isBlank()) TextButton({ Transcripts.retry(ctx, item) }) { Text("🔁 לא זוהה דיבור — נסה לתמלל שוב") }
-                if (item.status == "done") OutlinedTextField(text, { v -> text = v }, Modifier.fillMaxWidth(),
+                if (item.status == "done") OutlinedTextField(text, { v -> text = v; edited[0] = v }, Modifier.fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp), minLines = 3,
                     placeholder = { Text("(לא זוהה דיבור)") })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -403,5 +404,6 @@ private fun ItemCard(item: Transcripts.Item, expanded: Boolean, modelReady: Bool
         confirmButton = { TextButton({ confirmDel = false; Transcripts.remove(ctx, item) }) { Text("מחק") } },
         dismissButton = { TextButton({ confirmDel = false }) { Text("ביטול") } })
     // keep edits even if the screen is closed without pressing a button
-    DisposableEffect(item.id) { onDispose { if (text != item.text && item.status == "done") Transcripts.update(ctx, item, text) } }
+    // (only real edits are saved: an old, blank copy of the text must never overwrite a transcript that finished meanwhile)
+    DisposableEffect(item.id) { onDispose { edited[0]?.let { e -> if (e != item.text && item.status == "done") Transcripts.update(ctx, item, e) } } }
 }
