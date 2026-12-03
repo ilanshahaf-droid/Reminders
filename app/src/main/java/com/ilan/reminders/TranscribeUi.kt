@@ -321,9 +321,9 @@ private fun ModelCard(tick: Int, compact: Boolean) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private data class Snap(val status: String, val text: String, val dur: Long, val diag: String, val error: String)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ItemCard(item: Transcripts.Item, s: Snap, expanded: Boolean, modelReady: Boolean, onToggle: () -> Unit, onFinish: () -> Unit) {
     val ctx = LocalContext.current
