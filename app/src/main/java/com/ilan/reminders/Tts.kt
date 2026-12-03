@@ -125,6 +125,12 @@ class SpeechReader(private val ctx: Context) {
 
     fun pause() { if (state == 1) { tts?.stop(); state = 2 } }
     fun resume() { if (state == 2) { state = 1; speakFrom(index) } }
+    /** manual navigation: jump a sentence/line forward or back and keep reading from there */
+    fun skip(d: Int) {
+        if (state == 0 || chunks.isEmpty()) return
+        val i = (index + d).coerceIn(0, chunks.size - 1)
+        index = i; state = 1; speakFrom(i)
+    }
     fun stop() { tts?.stop(); state = 0; index = 0 }
     fun setSpeed(r: Float) { rate = r; if (state == 1) speakFrom(index) }
     fun release() { runCatching { tts?.stop(); tts?.shutdown() }; tts = null }
@@ -150,7 +156,9 @@ fun ReadAloudBar(r: SpeechReader) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("🔊", fontSize = 18.sp)
             TextButton({ if (r.state == 1) r.pause() else r.resume() }) { Text(if (r.state == 1) "⏸ השהה" else "▶ המשך") }
-            TextButton({ r.stop() }) { Text("⏹ עצור") }
+            TextButton({ r.stop() }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("⏹") }
+            TextButton({ r.skip(-1) }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("⏮ הקודם") }
+            TextButton({ r.skip(1) }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("הבא ⏭") }
             Spacer(Modifier.weight(1f))
             Text("${minOf(r.index + 1, r.total)}/${r.total}", fontSize = 12.sp, color = cs.onSecondaryContainer)
             TextButton({ val i = speeds.indexOfFirst { it >= r.rate - 0.01f }.let { if (it < 0) 0 else (it + 1) % speeds.size }; r.setSpeed(speeds[i]) }) {

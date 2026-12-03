@@ -651,10 +651,49 @@ window.PVpage = function () {
     return i < 0 ? 0 : i;
   } catch (_) { return 0; }
 };
+/* Rebuilds readable text from the positioned fragments pdf.js returns: a Hebrew PDF often has one fragment per letter,
+   so fragments are grouped into lines, ordered by position (right-to-left for Hebrew) and joined with a space only where there is a real gap. */
+function lineOf(its) {
+  const fs = Math.max(4, ...its.map(i => i.height || 0)) || 8;
+  const asc = its.slice().sort((a, b) => a.transform[4] - b.transform[4]);
+  const letters = asc.map(i => i.str).join('').replace(/[^A-Za-z֐-׿]/g, '');
+  const heb = letters && (letters.replace(/[^֐-׿]/g, '').length / letters.length) > 0.5;
+  let order;
+  if (!heb) order = asc.map(i => [i, false]);
+  else {
+    const runs = []; // runs of Hebrew fragments / of numbers+latin fragments, left to right
+    asc.forEach(i => {
+      const h = HEB.test(i.str) || (!/[A-Za-z0-9]/.test(i.str) && runs.length && runs[runs.length - 1].h);
+      if (runs.length && runs[runs.length - 1].h === h) runs[runs.length - 1].a.push(i); else runs.push({ h, a: [i] });
+    });
+    order = [];
+    runs.reverse().forEach((r, ri) => { (r.h ? r.a.slice().reverse() : r.a).forEach((i, k) => order.push([i, k === 0 && ri > 0])); });
+  }
+  let out = '', prev = null;
+  order.forEach(([i, boundary]) => {
+    const w = i.width || 0, x = i.transform[4];
+    if (prev) {
+      const pw = prev.width || 0, px = prev.transform[4];
+      const gap = x + w <= px ? px - (x + w) : x - (px + pw);
+      if ((boundary || gap > fs * 0.16) && !/\s$/.test(out) && !/^\s/.test(i.str)) out += ' ';
+    }
+    out += i.str; prev = i;
+  });
+  return out.replace(/\s+/g, ' ').trim();
+}
+function pageLines(items) {
+  const its = items.filter(i => i.str && i.transform && i.str.trim() !== '' || (i.str && i.str === ' '));
+  const rows = [];
+  its.slice().sort((a, b) => b.transform[5] - a.transform[5]).forEach(i => {
+    const r = rows.find(r => Math.abs(r.y - i.transform[5]) < Math.max(3, (i.height || 8) * 0.45));
+    if (r) r.a.push(i); else rows.push({ y: i.transform[5], a: [i] });
+  });
+  return rows.map(r => lineOf(r.a)).filter(Boolean);
+}
 window.PVtext = async function (from) {
   try {
     const idx = await pageTexts();
-    return idx.slice(from || 0).map(x => x.items.map(s => s.str + (s.hasEOL ? '\n' : ' ')).join('')).join('\n');
+    return idx.slice(from || 0).map(x => pageLines(x.items).join('\n')).join('\n\n');
   } catch (_) { return ''; }
 };
 function sUpdate() { $('scnt').textContent = sHits.length ? (sCur + 1) + '/' + sHits.length : ($('sq').value.trim() ? 'לא נמצא' : ''); }
