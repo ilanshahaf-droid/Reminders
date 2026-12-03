@@ -570,6 +570,7 @@ private fun NotifSettings(tab: Boolean = false, onDismiss: () -> Unit) {
     val vibs = listOf("ANDROID" to "Android", "STRONG" to "חזק", "SHORT" to "קצר", "PULSE" to "פעימות", "NONE" to "ללא")
     val snzs = listOf(5, 10, 15, 30, 60)
     val bufs = listOf(0, 5, 10, 15, 20, 30)
+    var twz by remember { mutableStateOf(prefs.getBoolean("evTravelWaze", true)) }
     var tbuf by remember { mutableStateOf(prefs.getInt("evTravelBuf", 10)) }
     val rens = listOf(0, 5, 10, 15, 30)
     DlgOrTab(tab, 
@@ -594,6 +595,7 @@ private fun NotifSettings(tab: Boolean = false, onDismiss: () -> Unit) {
                 }
                 Choice("רטט", vibs.first { it.first == vib }.second, vibs.map { it.second }) { vib = vibs[it].first; prefs.edit().putString("evVib", vib).apply() }
                 Choice("נודניק", "$snz דקות", snzs.map { "$it דקות" }) { snz = snzs[it]; prefs.edit().putInt("evSnooze", snz).apply() }
+                Choice("לחיצה על התראת נסיעה", if (twz) "פותחת Waze" else "פותחת את האירוע", listOf("פותחת Waze", "פותחת את האירוע")) { twz = it == 0; prefs.edit().putBoolean("evTravelWaze", twz).apply() }
                 Choice("מרווח לפני היציאה (זמן נסיעה)", "${tbuf} דקות", bufs.map { "$it דקות" }) { tbuf = bufs[it]; prefs.edit().putInt("evTravelBuf", tbuf).apply(); EventNotify.run(ctx) }
                 Choice("חלון התראה על המסך (מעל אפליקציות)", if (shw == 0) "עד לסגירה" else if (shw == 60) "דקה" else "$shw שניות", shws.map { if (it == 0) "עד לסגירה" else if (it == 60) "דקה" else "$it שניות" }) {
                     shw = shws[it]; prefs.edit().putInt("evShowSecs", shw).apply()
@@ -1270,7 +1272,7 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                 OutlinedTextField(loc, { loc = it }, Modifier.fillMaxWidth(), label = { Text("מיקום") }, singleLine = true)
                 if (loc.isNotBlank()) OutlinedTextField(travel, { v -> travel = v.filter { it.isDigit() }.take(3) }, Modifier.fillMaxWidth(), label = { Text("זמן נסיעה (דקות)") }, singleLine = true,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                    supportingText = { Text(if ((travel.toIntOrNull() ?: 0) > 0) "תקבל התראה \"צא עכשיו\" ${(travel.toIntOrNull() ?: 0) + EventNotify.travelBuffer(ctx)} דק׳ לפני האירוע (כולל מרווח ${EventNotify.travelBuffer(ctx)} דק׳), ולחיצה עליה פותחת Waze" else "ריק = בלי התראת נסיעה") })
+                    supportingText = { Text(if ((travel.toIntOrNull() ?: 0) > 0) "תקבל התראה \"צא עכשיו\" ${(travel.toIntOrNull() ?: 0) + EventNotify.travelBuffer(ctx)} דק׳ לפני האירוע (כולל מרווח ${EventNotify.travelBuffer(ctx)} דק׳), ולחיצה עליה פותחת את מה שנבחר בהגדרות (Waze או האירוע)" else "ריק = בלי התראת נסיעה") })
                 OutlinedTextField(desc, { desc = it }, Modifier.fillMaxWidth(), label = { Text("תיאור") }, minLines = 2)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { Choice("📌", AVAIL.first { it.first == avail }.second, AVAIL.map { it.second }) { avail = AVAIL[it].first } }
