@@ -135,6 +135,15 @@ private fun TranscribeScreen(showId: Long?, onShown: () -> Unit, onFinish: () ->
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val items = Transcripts.items
+    // immutable copies of every card's data: a card can never show half-old values of an item that is being changed by the service thread
+    val rev = Transcripts.rev
+    val snaps = items.map { x -> x to Snap(x.status, x.text, x.durationMs, x.diag, x.error) }
+    // coming back to the screen: force a fresh read of everything
+    val lifeOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifeOwner) {
+        val ob = androidx.lifecycle.LifecycleEventObserver { _, ev -> if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) Transcripts.refresh() }
+        lifeOwner.lifecycle.addObserver(ob); onDispose { lifeOwner.lifecycle.removeObserver(ob) }
+    }
     var open by remember { mutableStateOf<Long?>(null) }
     var showModels by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
@@ -145,7 +154,7 @@ private fun TranscribeScreen(showId: Long?, onShown: () -> Unit, onFinish: () ->
     LaunchedEffect(Unit) {
         while (true) {
             WModels.all.forEach { WModels.poll(ctx, it) }
-            tick++
+            tick++; Transcripts.refresh()
             delay(700)
         }
     }
@@ -217,8 +226,8 @@ private fun TranscribeScreen(showId: Long?, onShown: () -> Unit, onFinish: () ->
                 }
             }
             LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(items, key = { x -> x.id }) { item ->
-                    ItemCard(item, Transcripts.rev, expanded = open == item.id, modelReady = ready != null,
+                items(snaps, key = { x -> x.first.id }) { (item, snap) ->
+                    ItemCard(item, snap, expanded = open == item.id, modelReady = ready != null,
                         onToggle = { open = if (open == item.id) null else item.id }, onFinish = onFinish)
                 }
             }
@@ -313,12 +322,14 @@ private fun ModelCard(tick: Int, compact: Boolean) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+private data class Snap(val status: String, val text: String, val dur: Long, val diag: String, val error: String)
+
 @Composable
-private fun ItemCard(item: Transcripts.Item, @Suppress("UNUSED_PARAMETER") rev: Int, expanded: Boolean, modelReady: Boolean, onToggle: () -> Unit, onFinish: () -> Unit) {
+private fun ItemCard(item: Transcripts.Item, s: Snap, expanded: Boolean, modelReady: Boolean, onToggle: () -> Unit, onFinish: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val scope = rememberCoroutineScope()
-    var text by remember(item.id, item.status, item.text) { mutableStateOf(item.text) }
+    var text by remember(item.id, s.status, s.text) { mutableStateOf(s.text) }
     val edited = remember(item.id) { arrayOfNulls<String>(1) } // what the user actually typed (null = untouched)
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var confirmDel by remember { mutableStateOf(false) }
@@ -329,13 +340,13 @@ private fun ItemCard(item: Transcripts.Item, @Suppress("UNUSED_PARAMETER") rev: 
         onFinish()
     }
     val head = listOfNotNull(item.source.takeIf { s -> s.isNotBlank() }, Instant.ofEpochMilli(item.createdAt).atZone(ZoneId.systemDefault()).format(HM),
-        item.durationMs.takeIf { d -> d > 0 }?.let { d -> fmtDur(d) }).joinToString(" · ")
+        s.dur.takeIf { d -> d > 0 }?.let { d -> fmtDur(d) }).joinToString(" · ")
 
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = cs.surface)) {
         Column(Modifier.clickable(onClick = onToggle).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(head, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant)
-                Text(when (item.status) {
+                Text(when (s.status) {
                     "queued" -> if (modelReady) "⏳ בתור" else "⏳ ממתין למודל"
                     "running" -> "🎧 מתמלל"
                     "error" -> "⚠️ נכשל"
@@ -343,7 +354,7 @@ private fun ItemCard(item: Transcripts.Item, @Suppress("UNUSED_PARAMETER") rev: 
                     else -> ""
                 }, style = MaterialTheme.typography.labelLarge, color = cs.primary)
             }
-            when (item.status) {
+            when (s.status) {
                 "running" -> {
                     val p = Transcripts.progress
                     if (p > 0) LinearProgressIndicator(progress = { p / 100f }, modifier = Modifier.fillMaxWidth()) else LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -354,15 +365,15 @@ private fun ItemCard(item: Transcripts.Item, @Suppress("UNUSED_PARAMETER") rev: 
                 }
                 "queued" -> Text("⏳ ממתין בתור…", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 "error", "cancelled" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.error.ifBlank { "התמלול הופסק" }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = cs.error)
+                    Text(s.error.ifBlank { "התמלול הופסק" }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = cs.error)
                     TextButton({ Transcripts.retry(ctx, item) }) { Text("נסה שוב") }
                 }
-                "done" -> if (!expanded) Text(item.text.ifBlank { "(לא זוהה דיבור)" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                "done" -> if (!expanded) Text(s.text.ifBlank { "(לא זוהה דיבור)" }, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (expanded) {
-                if (item.diag.isNotBlank()) Text(item.diag, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                if (item.status == "done" && item.text.isBlank()) TextButton({ Transcripts.retry(ctx, item) }) { Text("🔁 לא זוהה דיבור — נסה לתמלל שוב") }
-                if (item.status == "done") OutlinedTextField(text, { v -> text = v; edited[0] = v }, Modifier.fillMaxWidth(),
+                if (s.diag.isNotBlank()) Text(s.diag, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                if (s.status == "done" && s.text.isBlank()) TextButton({ Transcripts.retry(ctx, item) }) { Text("🔁 לא זוהה דיבור — נסה לתמלל שוב") }
+                if (s.status == "done") OutlinedTextField(text, { v -> text = v; edited[0] = v }, Modifier.fillMaxWidth(),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 18.sp, lineHeight = 27.sp), minLines = 3,
                     placeholder = { Text("(לא זוהה דיבור)") })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -373,7 +384,7 @@ private fun ItemCard(item: Transcripts.Item, @Suppress("UNUSED_PARAMETER") rev: 
                             player = MediaPlayer().apply { setDataSource(item.path); setOnCompletionListener { mp -> mp.release(); player = null }; prepare(); start() }
                         }.onFailure { Toast.makeText(ctx, "אי אפשר לנגן", Toast.LENGTH_SHORT).show() }
                     }, label = { Text(if (player != null) "⏹ עצור" else "▶ השמע") })
-                    if (item.status == "done" && text.isNotBlank()) {
+                    if (s.status == "done" && text.isNotBlank()) {
                         AssistChip({
                             (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("תמלול", text))
                             Toast.makeText(ctx, "הועתק", Toast.LENGTH_SHORT).show()

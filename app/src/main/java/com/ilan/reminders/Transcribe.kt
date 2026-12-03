@@ -292,6 +292,9 @@ object Transcripts {
         store(c).writeText(a.toString())
     }
 
+    /** re-publish the list so every screen redraws from the current values (safe from any thread) */
+    fun refresh() { items = items.toList(); rev++ }
+
     private fun touch(c: Context) { items = items.toList(); rev++; save(c) }
 
     /** Copies the shared audio into the app (WhatsApp's permission ends when the share screen closes) and queues it. */
