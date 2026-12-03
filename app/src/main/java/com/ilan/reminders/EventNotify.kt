@@ -110,8 +110,6 @@ object EventNotify {
             }
         }
         val out = ArrayList<Al>()
-        val tr = travelMap(c); val buf = travelBuffer(c)
-            }
         }
         for (e in evs) {
             val tm = tr[e.id] ?: 0
