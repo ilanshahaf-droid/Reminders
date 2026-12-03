@@ -569,6 +569,8 @@ private fun NotifSettings(tab: Boolean = false, onDismiss: () -> Unit) {
     }
     val vibs = listOf("ANDROID" to "Android", "STRONG" to "חזק", "SHORT" to "קצר", "PULSE" to "פעימות", "NONE" to "ללא")
     val snzs = listOf(5, 10, 15, 30, 60)
+    val bufs = listOf(0, 5, 10, 15, 20, 30)
+    var tbuf by remember { mutableStateOf(prefs.getInt("evTravelBuf", 10)) }
     val rens = listOf(0, 5, 10, 15, 30)
     DlgOrTab(tab, 
         onDismissRequest = onDismiss, title = { Text("התראות אירועים") },
@@ -592,6 +594,7 @@ private fun NotifSettings(tab: Boolean = false, onDismiss: () -> Unit) {
                 }
                 Choice("רטט", vibs.first { it.first == vib }.second, vibs.map { it.second }) { vib = vibs[it].first; prefs.edit().putString("evVib", vib).apply() }
                 Choice("נודניק", "$snz דקות", snzs.map { "$it דקות" }) { snz = snzs[it]; prefs.edit().putInt("evSnooze", snz).apply() }
+                Choice("מרווח לפני היציאה (זמן נסיעה)", "${tbuf} דקות", bufs.map { "$it דקות" }) { tbuf = bufs[it]; prefs.edit().putInt("evTravelBuf", tbuf).apply(); EventNotify.run(ctx) }
                 Choice("חלון התראה על המסך (מעל אפליקציות)", if (shw == 0) "עד לסגירה" else if (shw == 60) "דקה" else "$shw שניות", shws.map { if (it == 0) "עד לסגירה" else if (it == 60) "דקה" else "$it שניות" }) {
                     shw = shws[it]; prefs.edit().putInt("evShowSecs", shw).apply()
                     if (shw > 0 && !EventOverlay.can(ctx)) {
@@ -1102,6 +1105,7 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
     var enT by remember { mutableStateOf(end0.toLocalTime()) }
     var allDay by remember { mutableStateOf(false) }
     var loc by remember { mutableStateOf("") }
+    var travel by remember { mutableStateOf("") }
     var desc by remember { mutableStateOf(target.preDesc.orEmpty()) }
     val isNew = ev == null && target.copyOf == null
     val rems = remember { mutableStateListOf<Int>().also { l -> if (isNew) DS.defRem(ctx).let { if (it != -2) l.add(it) } else l.add(10) } }
@@ -1133,6 +1137,7 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
             sd = a; ed = b
             if (!src.allDay) { stT = src.startTime(zone); enT = src.endTime(zone) }
             loc = f?.location ?: src.location; desc = f?.desc.orEmpty()
+            travel = EventNotify.travelMin(ctx, src.id).let { if (it > 0) it.toString() else "" }
             rems.clear(); rems.addAll(f?.reminders.orEmpty())
             atts.clear(); EventAtt.list(ctx, src.id).forEach { atts.add(EventAtt.Item(it.file, null, it.name, it.del)) }
             docLinks.clear(); docLinks.addAll(DocLinks.forEvent(ctx, src.id))
@@ -1153,6 +1158,7 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                 val endZ = if (allDay) ed.plusDays(1).atStartOfDay(zone) else ed.atTime(enT).atZone(zone)
                 runCatching { EventAtt.commit(ctx, id, atts.toList(), endZ.toInstant().toEpochMilli()) }
                 runCatching { DocLinks.setEvent(ctx, id, docLinks.toList()) }
+                runCatching { EventNotify.setTravel(ctx, id, if (loc.isBlank()) 0 else travel.toIntOrNull() ?: 0) }
             }
             if (id < 0) android.widget.Toast.makeText(ctx, "השמירה נכשלה: " + CalRepo.lastError.take(160), android.widget.Toast.LENGTH_LONG).show() else onChanged()
         }
@@ -1262,6 +1268,9 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                     }) { Text("הוסף") }
                 }
                 OutlinedTextField(loc, { loc = it }, Modifier.fillMaxWidth(), label = { Text("מיקום") }, singleLine = true)
+                if (loc.isNotBlank()) OutlinedTextField(travel, { v -> travel = v.filter { it.isDigit() }.take(3) }, Modifier.fillMaxWidth(), label = { Text("זמן נסיעה (דקות)") }, singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    supportingText = { Text(if ((travel.toIntOrNull() ?: 0) > 0) "תקבל התראה \"צא עכשיו\" ${(travel.toIntOrNull() ?: 0) + EventNotify.travelBuffer(ctx)} דק׳ לפני האירוע (כולל מרווח ${EventNotify.travelBuffer(ctx)} דק׳), ולחיצה עליה פותחת Waze" else "ריק = בלי התראת נסיעה") })
                 OutlinedTextField(desc, { desc = it }, Modifier.fillMaxWidth(), label = { Text("תיאור") }, minLines = 2)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) { Choice("📌", AVAIL.first { it.first == avail }.second, AVAIL.map { it.second }) { avail = AVAIL[it].first } }

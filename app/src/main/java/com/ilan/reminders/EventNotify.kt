@@ -29,6 +29,25 @@ object EventNotify {
     fun showSecs(c: Context) = p(c).getInt("evShowSecs", 0)               // 0 = until dismissed
     fun renotify(c: Context) = p(c).getInt("evRenotify", 0)               // minutes, 0 = off
 
+    // travel time: minutes per event (event id -> minutes) kept on the phone, plus a fixed buffer before leaving
+    fun travelBuffer(c: Context) = p(c).getInt("evTravelBuf", 10)
+    fun travelMin(c: Context, evId: Long): Int = (p(c).getString("evTravel", "") ?: "").split(",").firstNotNullOfOrNull { e -> e.split("=").takeIf { it.size == 2 && it[0] == evId.toString() }?.get(1)?.toIntOrNull() } ?: 0
+    fun setTravel(c: Context, evId: Long, min: Int) {
+        val m = (p(c).getString("evTravel", "") ?: "").split(",").filter { it.contains("=") && !it.startsWith("$evId=") }.toMutableList()
+        if (min > 0) m.add("$evId=$min")
+        p(c).edit().putString("evTravel", m.joinToString(",")).apply()
+        runCatching { run(c) }
+    }
+    private fun travelMap(c: Context): Map<Long, Int> {
+        val m = HashMap<Long, Int>()
+        for (e in (p(c).getString("evTravel", "") ?: "").split(",")) {
+            val kv = e.split("="); if (kv.size != 2) continue
+            val k = kv[0].toLongOrNull() ?: continue; val v = kv[1].toIntOrNull() ?: continue
+            m[k] = v
+        }
+        return m
+    }
+
     private class Al(val evId: Long, val title: String, val begin: Long, val end: Long, val loc: String, val fire: Long, val key: String)
 
     fun useOverlay(c: Context) = showSecs(c) > 0 && EventOverlay.can(c)
@@ -76,7 +95,13 @@ object EventNotify {
             }
         }
         val out = ArrayList<Al>()
+        val tr = travelMap(c); val buf = travelBuffer(c)
         for (e in evs) {
+            val tm = tr[e.id] ?: 0
+            if (tm > 0 && !e.allDay && e.location.isNotBlank()) {
+                val fire = e.begin - (tm + buf) * 60_000L
+                if (fire in from until to) out.add(Al(e.id, e.title, e.begin, e.end, e.location, fire, "${e.id}:${e.begin}:T"))
+            }
             val base = if (e.allDay) e.days(zone).first.atStartOfDay(zone).toInstant().toEpochMilli() else e.begin
             for (m in mins[e.id].orEmpty().distinct()) {
                 val fire = base - m * 60_000L
@@ -115,16 +140,23 @@ object EventNotify {
     }
 
     private fun build(c: Context, nid: Int, key: String, title: String, text: String, silent: Boolean): android.app.Notification {
-        val open = PendingIntent.getActivity(c, nid, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).also { i -> val p = key.split(":"); if (p.size >= 2) { i.putExtra("evId", p[0].toLongOrNull() ?: -1L); i.putExtra("evBegin", p[1].toLongOrNull() ?: 0L); i.putExtra("evNid", nid) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val travel = key.endsWith(":T")
+        val loc = if (travel) key.split(":").firstOrNull()?.toLongOrNull()?.let { runCatching { CalRepo.load(c, it)?.location }.getOrNull() }.orEmpty() else ""
+        val wazeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("waze://?q=" + Uri.encode(loc) + "&navigate=yes")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val navIntent = if (wazeIntent.resolveActivity(c.packageManager) != null) wazeIntent
+            else Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(loc))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val openApp = PendingIntent.getActivity(c, nid, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).also { i -> val p = key.split(":"); if (p.size >= 2) { i.putExtra("evId", p[0].toLongOrNull() ?: -1L); i.putExtra("evBegin", p[1].toLongOrNull() ?: 0L); i.putExtra("evNid", nid) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = if (travel && loc.isNotBlank()) PendingIntent.getActivity(c, nid + 7, navIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) else openApp
         val snz = snooze(c)
         val b = NotificationCompat.Builder(c, channel(c))
             .setSmallIcon(android.R.drawable.ic_menu_my_calendar)
-            .setContentTitle("📅 $title").setContentText(text)
+            .setContentTitle((if (travel) "🚗 " else "📅 ") + title).setContentText(text)
             .setPriority(if (useOverlay(c)) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT)
             .setContentIntent(open).setAutoCancel(true)
             .setDeleteIntent(pi(c, nid + 1, "DISMISS") { it.putExtra("nid", nid) })
             .addAction(0, "נודניק $snz דק׳", pi(c, nid + 2, "SNOOZE") { it.putExtra("nid", nid).putExtra("key", key).putExtra("title", title).putExtra("text", text) })
             .addAction(0, "סגור", pi(c, nid + 3, "DISMISS") { it.putExtra("nid", nid) })
+        if (travel) b.addAction(0, "פתח אירוע", openApp)
         if (silent) b.setSilent(true).setOnlyAlertOnce(true).setPriority(NotificationCompat.PRIORITY_LOW)
         else if (led(c)) b.setLights(0xFFFB8C00.toInt(), 600, 600)
         return b.build()
@@ -165,7 +197,8 @@ object EventNotify {
             if (a.key in shown) continue
             shown.add(a.key)
             val tm = if (a.end > a.begin) "${hm(a.begin)}–${hm(a.end)}" else hm(a.begin)
-            post(c, a.key, a.title, tm + if (a.loc.isNotBlank()) " · ${a.loc}" else "", 0)
+            if (a.key.endsWith(":T")) post(c, a.key, a.title, "צא עכשיו · האירוע ב-${hm(a.begin)} · נסיעה ~${travelMin(c, a.evId)} דק׳ · ${a.loc}", 0)
+            else post(c, a.key, a.title, tm + if (a.loc.isNotBlank()) " · ${a.loc}" else "", 0)
         }
         p(c).edit().putStringSet("evShown", shown).apply()
         val next = all.filter { it.fire > now && it.key !in shown }.minOfOrNull { it.fire }
