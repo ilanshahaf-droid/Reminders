@@ -643,6 +643,20 @@ async function pageTexts() {
   }
   return sIdx;
 }
+/* ---------- read-aloud support (the app calls PVtext(PVpage()) from the ⋮ menu) ---------- */
+window.PVpage = function () {
+  try {
+    const top = $('scroller').getBoundingClientRect().top + 24;
+    const i = pages.findIndex(p => p.el.getBoundingClientRect().bottom > top);
+    return i < 0 ? 0 : i;
+  } catch (_) { return 0; }
+};
+window.PVtext = async function (from) {
+  try {
+    const idx = await pageTexts();
+    return idx.slice(from || 0).map(x => x.items.map(s => s.str + (s.hasEOL ? '\n' : ' ')).join('')).join('\n');
+  } catch (_) { return ''; }
+};
 function sUpdate() { $('scnt').textContent = sHits.length ? (sCur + 1) + '/' + sHits.length : ($('sq').value.trim() ? 'לא נמצא' : ''); }
 async function runSearch() {
   document.querySelectorAll('.hit').forEach(e => e.remove()); sHits = []; sCur = -1;
