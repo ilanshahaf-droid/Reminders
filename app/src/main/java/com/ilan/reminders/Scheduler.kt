@@ -131,6 +131,7 @@ object Reminders {
         val saved = t.copy(id = id)
         Scheduler.cancel(c, id, true)
         if (needsAlarm(saved)) scheduleMain(c, saved) else Scheduler.cancel(c, id, false)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { EventNotify.run(c) } }
         ReminderWidget.refreshNow(c)
     }
 
@@ -229,5 +230,6 @@ object Reminders {
                 Scheduler.set(c, t.id, if (t.snoozeUntil > now) t.snoozeUntil else now + 3000, true)
             }
         }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { EventNotify.run(c) } }
     }
 }

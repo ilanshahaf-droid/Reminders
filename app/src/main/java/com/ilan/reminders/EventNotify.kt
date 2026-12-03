@@ -77,6 +77,20 @@ object EventNotify {
         return id
     }
 
+    /** "leave now" alarms of reminders that have a place and a travel time */
+    private fun taskTravel(c: Context, from: Long, to: Long): List<Al> {
+        val out = ArrayList<Al>(); val buf = travelBuffer(c)
+        runCatching {
+            kotlinx.coroutines.runBlocking { AppDb.get(c).dao().active() }.forEach { t ->
+                if (t.travelMin > 0 && t.location.isNotBlank() && t.alertMode == "ONCE" && t.triggerAt > 0) {
+                    val fire = t.triggerAt - (t.travelMin + buf) * 60_000L
+                    if (fire in from until to) out.add(Al(-t.id, t.title, t.triggerAt, t.triggerAt, t.location, fire, "T${t.id}:${t.triggerAt}:T:${Uri.encode(t.location)}"))
+                }
+            }
+        }
+        return out
+    }
+
     private fun upcoming(c: Context, from: Long, to: Long): List<Al> = runCatching {
         if (!CalRepo.hasRead(c)) return emptyList()
         val zone = ZoneId.systemDefault()
@@ -97,6 +111,8 @@ object EventNotify {
         }
         val out = ArrayList<Al>()
         val tr = travelMap(c); val buf = travelBuffer(c)
+            }
+        }
         for (e in evs) {
             val tm = tr[e.id] ?: 0
             if (tm > 0 && !e.allDay && e.location.isNotBlank()) {
@@ -141,12 +157,15 @@ object EventNotify {
     }
 
     private fun build(c: Context, nid: Int, key: String, title: String, text: String, silent: Boolean): android.app.Notification {
-        val travel = key.endsWith(":T")
-        val loc = if (travel) key.split(":").firstOrNull()?.toLongOrNull()?.let { runCatching { CalRepo.load(c, it)?.location }.getOrNull() }.orEmpty() else ""
+        val kp = key.split(":")
+        val travel = kp.getOrNull(2) == "T"
+        val taskId = if (travel && kp[0].startsWith("T")) kp[0].drop(1).toLongOrNull() else null
+        val loc = if (!travel) "" else if (taskId != null) Uri.decode(kp.getOrNull(3).orEmpty())
+            else kp.firstOrNull()?.toLongOrNull()?.let { runCatching { CalRepo.load(c, it)?.location }.getOrNull() }.orEmpty()
         val wazeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("waze://?q=" + Uri.encode(loc) + "&navigate=yes")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val navIntent = if (wazeIntent.resolveActivity(c.packageManager) != null) wazeIntent
             else Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(loc))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val openApp = PendingIntent.getActivity(c, nid, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).also { i -> val p = key.split(":"); if (p.size >= 2) { i.putExtra("evId", p[0].toLongOrNull() ?: -1L); i.putExtra("evBegin", p[1].toLongOrNull() ?: 0L); i.putExtra("evNid", nid) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val openApp = PendingIntent.getActivity(c, nid, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).also { i -> val p = key.split(":"); if (taskId != null) i.putExtra("openTask", taskId) else if (p.size >= 2) { i.putExtra("evId", p[0].toLongOrNull() ?: -1L); i.putExtra("evBegin", p[1].toLongOrNull() ?: 0L); i.putExtra("evNid", nid) } }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = if (travel && loc.isNotBlank() && travelOpensWaze(c)) PendingIntent.getActivity(c, nid + 7, navIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) else openApp
         val snz = snooze(c)
         val b = NotificationCompat.Builder(c, channel(c))
@@ -188,17 +207,17 @@ object EventNotify {
     /** posts what is due and sets the alarm for the next reminder */
     fun run(c: Context) {
         val am = c.getSystemService(AlarmManager::class.java)
-        if (!enabled(c) || !CalRepo.hasRead(c)) { am.cancel(pi(c, 1, "RUN")); am.cancel(pi(c, 2, "RUN")); return }
-        runCatching { EventAtt.purge(c) }
+        if (!enabled(c)) { am.cancel(pi(c, 1, "RUN")); am.cancel(pi(c, 2, "RUN")); return }
+        runCatching { if (CalRepo.hasRead(c)) EventAtt.purge(c) }
         val now = System.currentTimeMillis()
         val shown = (p(c).getStringSet("evShown", emptySet()) ?: emptySet()).toMutableSet()
         shown.removeAll { k -> (k.split(":").getOrNull(1)?.toLongOrNull() ?: 0L) < now - 3 * 86400_000L }
-        val all = upcoming(c, now - 3 * 3600_000L, now + 8 * 86400_000L)
+        val all = upcoming(c, now - 3 * 3600_000L, now + 8 * 86400_000L) + taskTravel(c, now - 3 * 3600_000L, now + 8 * 86400_000L)
         for (a in all.filter { it.fire <= now && it.end > now - 60_000L || it.fire <= now && it.begin > now - 3600_000L }) {
             if (a.key in shown) continue
             shown.add(a.key)
             val tm = if (a.end > a.begin) "${hm(a.begin)}–${hm(a.end)}" else hm(a.begin)
-            if (a.key.endsWith(":T")) post(c, a.key, a.title, "צא עכשיו · האירוע ב-${hm(a.begin)} · נסיעה ~${travelMin(c, a.evId)} דק׳ · ${a.loc}", 0)
+            if (a.key.split(":").getOrNull(2) == "T") post(c, a.key, a.title, "צא עכשיו · ב-${hm(a.begin)} · נסיעה ~${if (a.evId < 0) runCatching { kotlinx.coroutines.runBlocking { AppDb.get(c).dao().get(-a.evId)?.travelMin } }.getOrNull() ?: 0 else travelMin(c, a.evId)} דק׳ · ${a.loc}", 0)
             else post(c, a.key, a.title, tm + if (a.loc.isNotBlank()) " · ${a.loc}" else "", 0)
         }
         p(c).edit().putStringSet("evShown", shown).apply()

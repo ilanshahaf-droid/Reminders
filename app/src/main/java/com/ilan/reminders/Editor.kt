@@ -161,6 +161,8 @@ fun Editor(
     val diaryCtx = LocalContext.current
     var inDiary by remember { mutableStateOf(initial.id != 0L && DiaryTasks.has(diaryCtx, initial.id)) }
     var listName by remember { mutableStateOf(initial.listName) }
+    var place by remember { mutableStateOf(initial.location) }
+    var travelTxt by remember { mutableStateOf(if (initial.travelMin > 0) initial.travelMin.toString() else "") }
     var newListDlg by remember { mutableStateOf(false) }
     val extraLists = remember { mutableStateListOf<String>() }   // lists created while editing: keep their chips when another list is picked
     val dates = remember {
@@ -224,7 +226,9 @@ fun Editor(
                             sound = sound, vibration = vibration,
                             alertMode = alertMode, important = important,
                             listName = if (noAlert) listName.trim() else "",
-                            docs = DocLinks.encode(docLinks.toList())
+                            docs = DocLinks.encode(docLinks.toList()),
+                            location = if (noAlert) "" else place.trim(),
+                            travelMin = if (noAlert || place.isBlank()) 0 else travelTxt.toIntOrNull() ?: 0
                         )
                     )
                 }) { Text("שמור") }
@@ -256,6 +260,14 @@ fun Editor(
                 )
             }
 
+            if (alertMode == "ONCE") Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(place, { place = it }, Modifier.fillMaxWidth(), label = { Text("מיקום (אופציונלי)") }, singleLine = true)
+                    if (place.isNotBlank()) OutlinedTextField(travelTxt, { v -> travelTxt = v.filter { it.isDigit() }.take(3) }, Modifier.fillMaxWidth(), label = { Text("זמן נסיעה (דקות)") }, singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                        supportingText = { Text(if ((travelTxt.toIntOrNull() ?: 0) > 0) "תקבל התראה \"צא עכשיו\" ${(travelTxt.toIntOrNull() ?: 0) + EventNotify.travelBuffer(androidx.compose.ui.platform.LocalContext.current)} דק׳ לפני התזכורת" else "ריק = בלי התראת נסיעה") })
+                }
+            }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("ONCE" to "עם התראה", "NONE" to "ללא התראה").forEach { (k, l) ->
                     FilterChip(alertMode == k, { alertMode = k }, label = { Text(l) })
