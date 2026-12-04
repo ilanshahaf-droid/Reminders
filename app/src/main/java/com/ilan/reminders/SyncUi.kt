@@ -31,6 +31,8 @@ fun SyncDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var showPw by remember { mutableStateOf(false) }
     var google by remember { mutableStateOf(Sync.signedInWithGoogle(ctx)) }
+    var pwConn by remember { mutableStateOf(email.isNotBlank() && pass.isNotBlank() && !google) }
+    var changing by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("סנכרון לענן (Supabase)") },
@@ -41,6 +43,10 @@ fun SyncDialog(onDismiss: () -> Unit) {
                 if (google) {
                     Text("מחובר עם Google" + (p.getString("account", "")?.takeIf { it.isNotBlank() }?.let { ": $it" } ?: ""), style = MaterialTheme.typography.bodyMedium)
                     TextButton({ Sync.signOut(ctx); google = false; status = "" }) { Text("התנתק מ-Google") }
+                } else if (pwConn && !changing) {
+                    Text("✅ מחובר עם אימייל וסיסמה: $email", style = MaterialTheme.typography.bodyMedium)
+                    TextButton({ changing = true }) { Text("החלף חשבון / התחבר עם Google") }
+                    TextButton({ Sync.save(ctx, url, key, "", ""); email = ""; pass = ""; pwConn = false; status = "" }) { Text("התנתק") }
                 } else {
                     Button(
                         enabled = url.isNotBlank() && key.isNotBlank(),
