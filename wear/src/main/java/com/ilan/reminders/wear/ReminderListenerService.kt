@@ -76,6 +76,10 @@ class ReminderListenerService : WearableListenerService() {
                 NextEventComplicationService.refresh(this)
                 continue
             }
+            if (ev.type == DataEvent.TYPE_CHANGED && path == "/calls") {
+                DataMapItem.fromDataItem(ev.dataItem).dataMap.getString("json")?.let { WatchData.updateCalls(this, it) }
+                continue
+            }
             if (ev.type == DataEvent.TYPE_CHANGED && path == "/notes") {
                 DataMapItem.fromDataItem(ev.dataItem).dataMap.getString("json")?.let { WatchData.updateNotes(this, it) }
                 continue

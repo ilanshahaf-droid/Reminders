@@ -9,10 +9,20 @@ data class WatchNote(val id: Long, val title: String, val text: String, val pinn
     val heading: String get() = title.ifBlank { text.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty() }.ifBlank { "פתק" }
 }
 
+/** a missed call not called back yet (from "אנשי הקשר שלי" on the phone) */
+data class WatchCall(val num: String, val name: String, val count: Int, val at: Long)
+
 /** The diary (next days) and the notes last received from the phone. */
 object WatchData {
     val events = mutableStateOf<List<WatchEvent>>(emptyList())
     val notes = mutableStateOf<List<WatchNote>>(emptyList())
+    val calls = mutableStateOf<List<WatchCall>>(emptyList())
+
+    fun updateCalls(c: Context, json: String) { p(c).edit().putString("calls", json).apply(); calls.value = parseCalls(json) }
+    private fun parseCalls(json: String): List<WatchCall> = runCatching {
+        val a = JSONArray(json)
+        (0 until a.length()).map { val o = a.getJSONObject(it); WatchCall(o.optString("num"), o.optString("name"), o.optInt("count", 1), o.optLong("at")) }
+    }.getOrDefault(emptyList())
 
     private fun p(c: Context) = c.getSharedPreferences("watch", Context.MODE_PRIVATE)
 
@@ -22,6 +32,7 @@ object WatchData {
     fun load(c: Context) {
         p(c).getString("agenda", null)?.let { events.value = parseEvents(it) }
         p(c).getString("notes", null)?.let { notes.value = parseNotes(it) }
+        p(c).getString("calls", null)?.let { calls.value = parseCalls(it) }
     }
 
     private fun parseEvents(json: String): List<WatchEvent> = runCatching {

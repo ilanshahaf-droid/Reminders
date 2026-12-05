@@ -102,6 +102,10 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/note" />
             </intent-filter>
             <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/calls" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/act/" />
             </intent-filter>
@@ -113,6 +117,11 @@
             android:showWhenLocked="true" android:turnScreenOn="true" android:excludeFromRecents="true"
             android:theme="@style/Theme.Reminders" />
         <receiver android:name=".AlarmReceiver" android:exported="false" />
+        <!-- link with "אנשי הקשר שלי": open tasks for its contact pages, calls to return for the watch -->
+        <provider android:name=".OpenTasksProvider" android:authorities="com.ilan.reminders.tasks" android:exported="true" />
+        <receiver android:name=".CallsChangedReceiver" android:exported="true">
+            <intent-filter><action android:name="com.ilan.reminders.CALLS_CHANGED" /></intent-filter>
+        </receiver>
         <receiver android:name=".EventReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.PROVIDER_CHANGED" />

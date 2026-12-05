@@ -47,7 +47,7 @@ object WearBridge {
     /** Sends the active task list to the watch as a Data Layer item (delivered even if the watch is offline now). */
     fun pushList(c: Context) {
         val app = c.applicationContext
-        pushAgenda(app); pushNotes(app)
+        pushAgenda(app); pushNotes(app); ContactsLink.pushCalls(app)
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
                 val now = System.currentTimeMillis()
@@ -144,6 +144,7 @@ object WearBridge {
 class WearActionService : WearableListenerService() {
     override fun onMessageReceived(e: MessageEvent) {
         if (e.path == "/tasks/request") { WearBridge.pushList(this); return }
+        if (e.path == "/calls/request") { ContactsLink.pushCalls(this); return }
         val j = runCatching { JSONObject(String(e.data, Charsets.UTF_8)) }.getOrNull() ?: return
         when (e.path) {
             "/reminder/create", "/reminder/delete", "/reminder/settime" -> { edit(e.path, j); return }
@@ -151,6 +152,7 @@ class WearActionService : WearableListenerService() {
             "/event/action" -> eventAction(j)
             "/note/create" -> addNote(j.optString("text"))
             "/event/create" -> newEvent(j.optString("text"))
+            "/calls/handled" -> ContactsLink.handled(this, j.optString("num"))
         }
     }
 

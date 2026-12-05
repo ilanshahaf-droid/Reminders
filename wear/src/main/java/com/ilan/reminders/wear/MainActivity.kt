@@ -84,6 +84,7 @@ private sealed class Nav {
     object Home : Nav()
     object Agenda : Nav()
     object Notes : Nav()
+    object Calls : Nav()
     data class EventView(val e: WatchEvent) : Nav()
     data class NoteView(val n: WatchNote) : Nav()
     data class Menu(val t: WatchTask) : Nav()
@@ -156,7 +157,9 @@ private fun WatchRoot() {
     }
 
     when (val n = nav) {
-        Nav.Home -> TaskListScreen(onOpen = { nav = Nav.Menu(it) }, onNew = { startSpeech() }, onAgenda = { nav = Nav.Agenda }, onNotes = { nav = Nav.Notes })
+        Nav.Home -> TaskListScreen(onOpen = { nav = Nav.Menu(it) }, onNew = { startSpeech() }, onAgenda = { nav = Nav.Agenda }, onNotes = { nav = Nav.Notes },
+            onCalls = { nav = Nav.Calls })
+        Nav.Calls -> CallsScreen { nav = Nav.Home }
         Nav.Agenda -> AgendaScreen(onOpen = { nav = Nav.EventView(it) }, onNew = { startSpeech("event") }, onBack = { nav = Nav.Home })
         is Nav.EventView -> EventScreen(n.e) { nav = Nav.Agenda }
         Nav.Notes -> NotesScreen(onOpen = { nav = Nav.NoteView(it) }, onNew = { startSpeech("note") }, onBack = { nav = Nav.Home })
@@ -177,8 +180,39 @@ private fun WatchRoot() {
     }
 }
 
+/** missed calls not called back yet: tap = dial (through the phone), "טופל" = remove from the list */
 @Composable
-private fun TaskListScreen(onOpen: (WatchTask) -> Unit, onNew: () -> Unit, onAgenda: () -> Unit, onNotes: () -> Unit) {
+private fun CallsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { WatchBridge.send(ctx, "/calls/request", "{}") }
+    val calls = WatchData.calls.value
+    Screen {
+        item { Text("להחזיר שיחה", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+        if (calls.isEmpty()) item { Text("אין שיחות שמחכות 🎉", color = Color.Gray, fontSize = 14.sp) }
+        items(calls, key = { it.num }) { c ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF1E1E26)).padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(c.name.ifBlank { c.num }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val z = Instant.ofEpochMilli(c.at).atZone(ZoneId.systemDefault())
+                Text((if (c.count > 1) "${c.count} שיחות · " else "") + "%02d:%02d".format(z.hour, z.minute), color = Color(0xFFFF8A8A), fontSize = 13.sp)
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1FA463)).clickable {
+                        runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + c.num)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            .onFailure { toast(ctx, "אין חייגן בשעון") }
+                    }.padding(horizontal = 14.dp, vertical = 6.dp)) { Text("חייג", color = Color.White, fontSize = 13.sp) }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF3A3A46)).clickable {
+                        WatchBridge.send(ctx, "/calls/handled", JSONObject().put("num", c.num).toString())
+                        WatchData.calls.value = WatchData.calls.value.filterNot { it.num == c.num }
+                    }.padding(horizontal = 14.dp, vertical = 6.dp)) { Text("טופל", color = Color.White, fontSize = 13.sp) }
+                }
+            }
+        }
+        item { Pill("חזרה") { onBack() } }
+    }
+}
+
+@Composable
+private fun TaskListScreen(onOpen: (WatchTask) -> Unit, onNew: () -> Unit, onAgenda: () -> Unit, onNotes: () -> Unit, onCalls: () -> Unit) {
     val ctx = LocalContext.current
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
@@ -188,7 +222,7 @@ private fun TaskListScreen(onOpen: (WatchTask) -> Unit, onNew: () -> Unit, onAge
     Screen {
         item {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("תזכורות v48", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("תזכורות v49", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(
                     if (tasks.isEmpty()) "אין תזכורות פעילות" else "${tasks.size} תזכורות פעילות",
                     color = Color.Gray, fontSize = 13.sp
@@ -196,6 +230,8 @@ private fun TaskListScreen(onOpen: (WatchTask) -> Unit, onNew: () -> Unit, onAge
             }
         }
         item { Pill("＋ תזכורת חדשה (הכתבה)", Color(0xFF6D4AFF)) { onNew() } }
+        val calls = WatchData.calls.value
+        if (calls.isNotEmpty()) item { Pill("📞 להחזיר שיחה · ${calls.size}", Color(0xFF8A2A2A)) { onCalls() } }
         item { Pill("📅 יומן", Color(0xFF2F4A60)) { onAgenda() } }
         item { Pill("📝 פתקים", Color(0xFF4A4A2F)) { onNotes() } }
         items(tasks, key = { it.id }) { t ->
