@@ -74,6 +74,7 @@ class TranscribeActivity : androidx.fragment.app.FragmentActivity() {
             else -> emptyList()
         }
         if (uris.isEmpty()) return
+        val reply = i.getStringExtra("replyKey").orEmpty(); i.removeExtra("replyKey")
         i.action = Intent.ACTION_MAIN
         val ref = runCatching { referrer?.host }.getOrNull()
         val source = when (ref) {
@@ -81,14 +82,14 @@ class TranscribeActivity : androidx.fragment.app.FragmentActivity() {
             null, "", packageName -> ""
             else -> runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(ref, 0)).toString() }.getOrDefault("")
         }
-        addAll(this, uris, source) { first -> if (first != null) showId = first }
+        addAll(this, uris, source, reply) { first -> if (first != null) showId = first }
     }
 }
 
-private fun addAll(c: Context, uris: List<Uri>, source: String, done: (Long?) -> Unit) {
+private fun addAll(c: Context, uris: List<Uri>, source: String, reply: String = "", done: (Long?) -> Unit) {
     val app = c.applicationContext
     Thread {
-        val added = uris.mapNotNull { Transcripts.add(app, it, source) }
+        val added = uris.mapNotNull { Transcripts.add(app, it, source, reply) }
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             if (added.isEmpty()) Toast.makeText(app, "אי אפשר לקרוא את קובץ השמע", Toast.LENGTH_SHORT).show()
             Transcripts.kick(app)

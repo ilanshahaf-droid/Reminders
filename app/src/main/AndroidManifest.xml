@@ -17,6 +17,7 @@
     <queries>
         <package android:name="com.google.android.apps.docs" />
         <package android:name="com.microsoft.skydrive" />
+        <package android:name="com.ilan.contacts" />
     </queries>
 
     <application

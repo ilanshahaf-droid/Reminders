@@ -244,7 +244,8 @@ object AudioDecode {
 object Transcripts {
     class Item(val id: Long, val path: String, val source: String, val name: String, val createdAt: Long,
                @Volatile var durationMs: Long = 0, @Volatile var text: String = "", @Volatile var status: String = "queued", @Volatile var error: String = "",
-               @Volatile var attempts: Int = 0, @Volatile var stage: String = "", @Volatile var diag: String = "")
+               @Volatile var attempts: Int = 0, @Volatile var stage: String = "", @Volatile var diag: String = "",
+               val reply: String = "")   // call key from "אנשי הקשר שלי": the text is sent back there as the call's summary
     // status: queued, running, done, error, cancelled
 
     // neverEqualPolicy: items are mutated in place (status, text...), so every reassignment must refresh the screen
@@ -272,7 +273,7 @@ object Transcripts {
             val a = JSONArray(store(c).readText())
             (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
                 Item(o.getLong("id"), o.getString("path"), o.optString("source"), o.optString("name"), o.getLong("createdAt"),
-                    o.optLong("dur"), o.optString("text"), o.optString("status"), o.optString("error"), o.optInt("attempts"), o.optString("stage"), o.optString("diag"))
+                    o.optLong("dur"), o.optString("text"), o.optString("status"), o.optString("error"), o.optInt("attempts"), o.optString("stage"), o.optString("diag"), o.optString("reply"))
                     // a job that was running when the app was closed goes back to the queue
                     .also {
                         // the app was closed (or crashed) in the middle of this one: retry once, then report where it stopped
@@ -288,7 +289,7 @@ object Transcripts {
     @Synchronized fun save(c: Context) {
         val a = JSONArray()
         items.forEach { a.put(JSONObject().put("id", it.id).put("path", it.path).put("source", it.source).put("name", it.name)
-            .put("createdAt", it.createdAt).put("dur", it.durationMs).put("text", it.text).put("status", it.status).put("error", it.error).put("attempts", it.attempts).put("stage", it.stage).put("diag", it.diag)) }
+            .put("createdAt", it.createdAt).put("dur", it.durationMs).put("text", it.text).put("status", it.status).put("error", it.error).put("attempts", it.attempts).put("stage", it.stage).put("diag", it.diag).put("reply", it.reply)) }
         store(c).writeText(a.toString())
     }
 
@@ -298,7 +299,16 @@ object Transcripts {
     private fun touch(c: Context) { items = items.toList(); rev++; save(c) }
 
     /** Copies the shared audio into the app (WhatsApp's permission ends when the share screen closes) and queues it. */
-    fun add(c: Context, uri: Uri, source: String): Item? {
+    /** a call recording sent from "אנשי הקשר שלי": hand the transcript back so it is saved as that call's summary */
+    fun sendBack(c: Context, item: Item) {
+        if (item.reply.isEmpty() || item.text.isBlank()) return
+        runCatching {
+            c.sendBroadcast(android.content.Intent("com.ilan.contacts.TRANSCRIPT").setPackage("com.ilan.contacts")
+                .putExtra("key", item.reply).putExtra("text", item.text))
+        }
+    }
+
+    fun add(c: Context, uri: Uri, source: String, reply: String = ""): Item? {
         load(c)
         val id = System.currentTimeMillis() + items.size
         val name = runCatching {
@@ -307,7 +317,7 @@ object Transcripts {
         val f = File(dir(c), "$id.${name.substringAfterLast('.', "audio").take(5)}")
         val ok = runCatching { c.contentResolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } }.isSuccess
         if (!ok || f.length() == 0L) { f.delete(); return null }
-        val item = Item(id, f.path, source, name, System.currentTimeMillis())
+        val item = Item(id, f.path, source, name, System.currentTimeMillis(), reply = reply)
         items = listOf(item) + items
         // keep the 30 newest
         items.drop(30).forEach { old -> File(old.path).delete() }
@@ -321,7 +331,7 @@ object Transcripts {
         File(item.path).delete(); items = items.filter { x -> x.id != item.id }; save(c)
     }
 
-    fun update(c: Context, item: Item, text: String) { item.text = text; touch(c) }
+    fun update(c: Context, item: Item, text: String) { item.text = text; touch(c); sendBack(c, item) }
 
     fun retry(c: Context, item: Item) { item.status = "queued"; item.error = ""; item.attempts = 0; touch(c); kick(c) }
 
@@ -388,7 +398,7 @@ object Transcripts {
                     log(c, "item ${item.id}: result ${txt.length} chars")
                     item.attempts = 0
                     if (bytes == null) { item.status = if (item.status == "running") "cancelled" else item.status }
-                    else { item.text = txt; item.status = "done" }
+                    else { item.text = txt; item.status = "done"; sendBack(c, item) }
                 } catch (e: Throwable) {
                     item.status = "error"
                     log(c, "item ${item.id} failed: ${e.javaClass.simpleName} ${e.message}")
