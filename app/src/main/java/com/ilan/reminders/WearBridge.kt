@@ -40,6 +40,7 @@ object WearBridge {
         send(
             c, "/reminder/fire",
             JSONObject().put("id", t.id).put("title", t.title).put("notes", t.notes).put("snooze", snoozeMin)
+                .put("vibSec", c.getSharedPreferences("app", Context.MODE_PRIVATE).getInt("wvibSec", 600))
                 .put("time", "%02d:%02d".format(now.hour, now.minute)).toString()
         )
     }

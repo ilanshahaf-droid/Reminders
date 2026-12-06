@@ -119,6 +119,7 @@ object Notifier {
         vh.postDelayed({ tick() }, 6000L)   // the notification itself already played the first sound
     }
     @Volatile private var ringUntil = 0L
+    @Volatile private var vibUntil = 0L
     @Volatile private var ringId = -1L
     @Volatile private var ringStart = 0L
 
@@ -150,7 +151,7 @@ object Notifier {
     /** One buzz cycle at a time (about 4 s): whatever happens to a stop request, the buzz ends within one cycle. */
     @Suppress("DEPRECATION")
     private fun vibrateChunk(c: Context, base: LongArray, first: Boolean = true) {
-        if (System.currentTimeMillis() >= ringUntil) return
+        if (System.currentTimeMillis() >= vibUntil) return
         if (!stillShown(c)) { log(c, "buzz stopped: notification gone"); stopVibration(c); return }
         val chunk = base.copyOf(); if (!first) chunk[0] = 1500L
         val total = chunk.sum()
@@ -170,7 +171,7 @@ object Notifier {
     @Suppress("DEPRECATION")
     fun stopVibration(c: Context) {
         // end the repeating buzz / sound chains first: without this they re-arm themselves every few seconds
-        ringUntil = 0L
+        ringUntil = 0L; vibUntil = 0L
         vh.removeCallbacksAndMessages(null)
         vh.post { runCatching { ringtone?.stop() }; ringtone = null }
         // a Vibrator of this process can only cancel its own vibration, so also cancel through a brand-new instance
@@ -246,7 +247,9 @@ object Notifier {
         // The repeat is done by startSoundLoop below, which stopVibration() ends.
         NotificationManagerCompat.from(c).cancel(resultId(t.id))
         NotificationManagerCompat.from(c).notify(t.id.toInt(), n)
-        ringUntil = System.currentTimeMillis() + 600_000L
+        val ap = c.getSharedPreferences("app", Context.MODE_PRIVATE)
+        ringUntil = System.currentTimeMillis() + ap.getInt("ringSec", 600) * 1000L
+        vibUntil = System.currentTimeMillis() + ap.getInt("vibSec", 600) * 1000L
         ringId = t.id; ringStart = System.currentTimeMillis()
         vh.removeCallbacksAndMessages(null)
         startSoundLoop(c, t)

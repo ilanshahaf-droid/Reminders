@@ -96,7 +96,7 @@ class ReminderListenerService : WearableListenerService() {
     private fun fire(j: JSONObject) {
         val id = j.optLong("id")
         markFiring(this, id, true)
-        getSharedPreferences("watch", MODE_PRIVATE).edit().putInt("snoozeMin", j.optInt("snooze", 10)).apply()
+        getSharedPreferences("watch", MODE_PRIVATE).edit().putInt("snoozeMin", j.optInt("snooze", 10)).putInt("vibSec", j.optInt("vibSec", 600)).apply()
         getSystemService(NotificationManager::class.java).cancel(snoozeNoteId(id))
         val intent = Intent(this, ReminderActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -177,7 +177,7 @@ class ReminderListenerService : WearableListenerService() {
 
         /** Repeats the buzz (alarm usage, so it also works in Do Not Disturb) in single ~4 s cycles for up to 10 minutes or until stopped. */
         fun startVibration(c: android.content.Context) {
-            ringUntil = System.currentTimeMillis() + 600_000L
+            ringUntil = System.currentTimeMillis() + c.getSharedPreferences("watch", android.content.Context.MODE_PRIVATE).getInt("vibSec", 600) * 1000L
             vh.removeCallbacksAndMessages(null)
             chunk(c.applicationContext, true)
         }

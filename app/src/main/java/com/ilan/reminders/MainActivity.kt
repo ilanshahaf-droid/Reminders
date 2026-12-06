@@ -882,7 +882,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v212") },
+        title = { Text("הגדרות · v213") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -932,6 +932,19 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                     Text("לפתוח במסך \"היום שלי\"", Modifier.weight(1f))
                     Switch(startToday, { startToday = it; prefs.edit().putBoolean("startToday", it).apply() })
                 }
+                HorizontalDivider()
+                Text("משך הצלצול והרטט", fontWeight = FontWeight.Bold)
+                val durs = listOf(10, 30, 60, 120, 300, 600)
+                fun dl(v: Int) = if (v < 60) "$v שנ׳" else "${v / 60} דק׳"
+                var ringS by remember { mutableIntStateOf(prefs.getInt("ringSec", 600)) }
+                var vibS by remember { mutableIntStateOf(prefs.getInt("vibSec", 600)) }
+                var wvibS by remember { mutableIntStateOf(prefs.getInt("wvibSec", 600)) }
+                Text("צלצול בטלפון (חוזר עד שנסגר, עד המשך שנבחר)", style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { durs.forEach { d -> FilterChip(ringS == d, { ringS = d; prefs.edit().putInt("ringSec", d).apply() }, label = { Text(dl(d)) }) } }
+                Text("רטט בטלפון", style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { durs.forEach { d -> FilterChip(vibS == d, { vibS = d; prefs.edit().putInt("vibSec", d).apply() }, label = { Text(dl(d)) }) } }
+                Text("רטט בשעון", style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { durs.forEach { d -> FilterChip(wvibS == d, { wvibS = d; prefs.edit().putInt("wvibSec", d).apply() }, label = { Text(dl(d)) }) } }
                 HorizontalDivider()
                 Text("נודניק (בדקות)")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
