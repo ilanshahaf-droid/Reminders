@@ -10,4 +10,5 @@
     <string name="shortcut_note_short">פתק חדש</string>
     <string name="shortcut_note_long">הוספת פתק חדש</string>
     <string name="shortcut_task_long">הוספת תזכורת חדשה</string>
+    <string name="hub_widget_desc">מסך בית: משימות, לו"ז, תקציב, קניות, מטלות, חצי חצי והקופה</string>
 </resources>

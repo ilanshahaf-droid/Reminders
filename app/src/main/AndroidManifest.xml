@@ -142,6 +142,12 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/note_widget_info" />
         </receiver>
+        <receiver android:name=".HubWidget" android:exported="true" android:label="מסך בית">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hub_widget_info" />
+        </receiver>
         <service android:name=".WidgetService" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

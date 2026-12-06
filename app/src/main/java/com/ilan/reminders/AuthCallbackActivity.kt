@@ -22,6 +22,14 @@ class AuthCallbackActivity : Activity() {
         val data = intent?.data
         val code = data?.getQueryParameter("code")
         val err = data?.getQueryParameter("error_description") ?: data?.getQueryParameter("error")
+        // com.ilan.reminders://auth/hub?code=... : Google sign-in for the "מסך בית" widget (Down to the bone project)
+        if (data?.path == "/hub") {
+            CoroutineScope(Dispatchers.Main).launch {
+                val msg = if (code != null) withContext(Dispatchers.IO) { Hub.finishDown(app, code) } else "❌ " + (err ?: "ההתחברות בוטלה")
+                Toast.makeText(app, if (msg == "ok") "הווידג'ט מסך בית מחובר" else msg, Toast.LENGTH_LONG).show()
+            }
+            finish(); return
+        }
         CoroutineScope(Dispatchers.Main).launch {
             val msg = when {
                 code != null -> {
