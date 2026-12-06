@@ -22,6 +22,11 @@ class OpenTasksProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor? {
         if (callingPackage != "com.ilan.contacts") throw SecurityException("not allowed")
         val c = context!!.applicationContext
+        if (uri.pathSegments.firstOrNull() == "supa") {      // Supabase sign-in shared with "אנשי הקשר שלי"
+            val cur = MatrixCursor(arrayOf("url", "key", "token"))
+            runBlocking { Sync.accessToken(c) }?.let { (u, k, t) -> cur.addRow(arrayOf(u, k, t)) }
+            return cur
+        }
         val cur = MatrixCursor(arrayOf("id", "title", "notes", "at"))
         val list = runCatching { runBlocking { AppDb.get(c).dao().active() } }.getOrDefault(emptyList())
         list.filter { !it.done && it.deletedAt == 0L }.sortedBy { if (it.triggerAt > 0) it.triggerAt else Long.MAX_VALUE }

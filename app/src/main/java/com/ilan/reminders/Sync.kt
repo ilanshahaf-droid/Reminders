@@ -364,6 +364,25 @@ object Sync {
     }
     fun showBigNote(c: Context) { prefs(c).edit().remove("hiddenBig").apply() }
 
+    /** a fresh Supabase access token for "אנשי הקשר שלי" (its web version uses the same project and sign-in); null if not signed in */
+    suspend fun accessToken(c: Context): Triple<String, String, String>? = withContext(Dispatchers.IO) { mutex.withLock {
+        runCatching {
+            if (!configured(c)) return@withLock null
+            val p = prefs(c)
+            val base = p.getString("url", "")!!
+            val key = p.getString("key", "")!!
+            val refresh = p.getString("refresh", "") ?: ""
+            val login = if (refresh.isNotBlank()) http("POST", "$base/auth/v1/token?grant_type=refresh_token",
+                mapOf("apikey" to key, "Content-Type" to "application/json"), JSONObject().put("refresh_token", refresh).toString())
+            else http("POST", "$base/auth/v1/token?grant_type=password", mapOf("apikey" to key, "Content-Type" to "application/json"),
+                JSONObject().put("email", p.getString("email", "")).put("password", p.getString("pass", "")).toString())
+            if (login.first !in 200..299) return@withLock null
+            val lj = JSONObject(login.second)
+            if (refresh.isNotBlank()) lj.optString("refresh_token").takeIf { it.isNotBlank() }?.let { p.edit().putString("refresh", it).apply() }
+            Triple(base, key, lj.getString("access_token"))
+        }.getOrNull()
+    } }
+
     suspend fun syncNow(c: Context): String = withContext(Dispatchers.IO) { mutex.withLock {
         val p = prefs(c)
         val status = try {
