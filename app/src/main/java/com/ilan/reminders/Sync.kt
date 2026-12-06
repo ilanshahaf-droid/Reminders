@@ -262,7 +262,7 @@ object Sync {
         DS.load(c)
         rows.put(JSONObject().put("key", "__ds").put("title", "").put("start_ms", 4102444800000L).put("end_ms", 4102444800000L).put("all_day", false).put("color", 0)
             .put("location", JSONObject().put("t", if (DS.evText != 0) String.format("#%06x", DS.evText and 0xFFFFFF) else "").put("d", String.format("#%06x", DS.today and 0xFFFFFF)).put("b", String.format("#%06x", DS.bar and 0xFFFFFF))
-                .put("c", JSONObject().also { o -> cals.forEach { k -> o.put(k.name, String.format("#%06x", k.color and 0xFFFFFF)) } }).toString()).put("cal", "").put("rep", false))
+                .put("c", JSONObject().also { o -> cals.forEach { k -> o.put(k.name, String.format("#%06x", k.color and 0xFFFFFF)) } }).toString()).put("cal", "").put("rep", false).put("docs", "").put("travel_min", 0))
         val hash = rows.toString().hashCode().toString() + ":" + today.toEpochDay()
         if (p.getString("diaryHash", "") == hash) return null
         val chk = http("GET", "$base/rest/v1/rem_events?select=key&start_ms=gte.$from", h, null)
