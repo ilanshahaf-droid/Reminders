@@ -882,7 +882,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v213") },
+        title = { Text("הגדרות · v214") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -934,17 +934,12 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                 }
                 HorizontalDivider()
                 Text("משך הצלצול והרטט", fontWeight = FontWeight.Bold)
-                val durs = listOf(10, 30, 60, 120, 300, 600)
-                fun dl(v: Int) = if (v < 60) "$v שנ׳" else "${v / 60} דק׳"
-                var ringS by remember { mutableIntStateOf(prefs.getInt("ringSec", 600)) }
-                var vibS by remember { mutableIntStateOf(prefs.getInt("vibSec", 600)) }
-                var wvibS by remember { mutableIntStateOf(prefs.getInt("wvibSec", 600)) }
                 Text("צלצול בטלפון (חוזר עד שנסגר, עד המשך שנבחר)", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { durs.forEach { d -> FilterChip(ringS == d, { ringS = d; prefs.edit().putInt("ringSec", d).apply() }, label = { Text(dl(d)) }) } }
+                DurationField(prefs, "ringSec")
                 Text("רטט בטלפון", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { durs.forEach { d -> FilterChip(vibS == d, { vibS = d; prefs.edit().putInt("vibSec", d).apply() }, label = { Text(dl(d)) }) } }
+                DurationField(prefs, "vibSec")
                 Text("רטט בשעון", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { durs.forEach { d -> FilterChip(wvibS == d, { wvibS = d; prefs.edit().putInt("wvibSec", d).apply() }, label = { Text(dl(d)) }) } }
+                DurationField(prefs, "wvibSec")
                 HorizontalDivider()
                 Text("נודניק (בדקות)")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1193,4 +1188,23 @@ private fun MoveToListDialog(lists: List<String>, count: Int, onDismiss: () -> U
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onMove(name.trim()) }) { Text("העבר לרשימה חדשה") } },
         dismissButton = { TextButton(onDismiss) { Text("ביטול") } }
     )
+}
+
+
+/** Minutes + seconds entry for an alert duration kept (in seconds, 5 s – 60 min) in the app prefs. */
+@Composable
+private fun DurationField(prefs: android.content.SharedPreferences, key: String) {
+    val total = prefs.getInt(key, 600)
+    var m by remember { mutableStateOf((total / 60).toString()) }
+    var sec by remember { mutableStateOf((total % 60).toString()) }
+    fun save() {
+        val v = ((m.toIntOrNull() ?: 0) * 60 + (sec.toIntOrNull() ?: 0)).coerceIn(5, 3600)
+        prefs.edit().putInt(key, v).apply()
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(m, { m = it.filter(Char::isDigit).take(2); save() }, label = { Text("דקות") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), modifier = Modifier.weight(1f))
+        OutlinedTextField(sec, { sec = it.filter(Char::isDigit).take(2); save() }, label = { Text("שניות") }, singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number), modifier = Modifier.weight(1f))
+    }
 }
