@@ -81,6 +81,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="com.ilan.reminders" android:host="auth" />
+                <data android:scheme="com.ilan.reminders" android:host="open" />
             </intent-filter>
         </activity>
 

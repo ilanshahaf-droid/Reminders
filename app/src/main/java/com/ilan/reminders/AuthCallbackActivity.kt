@@ -9,11 +9,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Receives com.ilan.reminders://auth?code=... after Google sign-in and finishes the login. */
+/** Receives com.ilan.reminders://auth?code=... after Google sign-in and finishes the login; com.ilan.reminders://open just opens the app. */
 class AuthCallbackActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = applicationContext
+        // com.ilan.reminders://open (from the home hub page): just bring the app up, no sign-in handling
+        if (intent?.data?.host == "open") {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            finish(); return
+        }
         val data = intent?.data
         val code = data?.getQueryParameter("code")
         val err = data?.getQueryParameter("error_description") ?: data?.getQueryParameter("error")
