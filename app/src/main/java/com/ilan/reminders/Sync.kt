@@ -258,6 +258,11 @@ object Sync {
             rows.put(JSONObject().put("key", "${e.id}:${e.begin}").put("title", e.title).put("start_ms", e.begin).put("end_ms", maxOf(e.end, e.begin))
                 .put("all_day", e.allDay).put("color", e.color).put("location", e.location).put("cal", names[e.calId].orEmpty()).put("rep", e.repeat).put("docs", DocLinks.eventRaw(c, e.id)).put("travel_min", EventNotify.travelMin(c, e.id)))
         }
+        // diary display settings (event text colour, today colour) travel as one hidden row so the web viewer matches the phone
+        DS.load(c)
+        rows.put(JSONObject().put("key", "__ds").put("title", "").put("start_ms", 4102444800000L).put("end_ms", 4102444800000L).put("all_day", false).put("color", 0)
+            .put("location", JSONObject().put("t", if (DS.evText != 0) String.format("#%06x", DS.evText and 0xFFFFFF) else "").put("d", String.format("#%06x", DS.today and 0xFFFFFF)).put("b", String.format("#%06x", DS.bar and 0xFFFFFF))
+                .put("c", JSONObject().also { o -> cals.forEach { k -> o.put(k.name, String.format("#%06x", k.color and 0xFFFFFF)) } }).toString()).put("cal", "").put("rep", false))
         val hash = rows.toString().hashCode().toString() + ":" + today.toEpochDay()
         if (p.getString("diaryHash", "") == hash) return null
         val chk = http("GET", "$base/rest/v1/rem_events?select=key&start_ms=gte.$from", h, null)
@@ -280,7 +285,7 @@ object Sync {
             if (r.first !in 200..299) return "יומן: ${r.first} ${r.second.take(100)}"
             i += 300
         }
-        val keep = evs.map { "${it.id}:${it.begin}" }.toHashSet()
+        val keep = evs.map { "${it.id}:${it.begin}" }.toHashSet().also { it.add("__ds") }
         old.filter { it !in keep }.chunked(40).forEach { ch ->
             val list = ch.joinToString(",") { "\"" + it + "\"" }
             val r = http("DELETE", "$base/rest/v1/rem_events?key=in.(" + q(list) + ")", h, null)
