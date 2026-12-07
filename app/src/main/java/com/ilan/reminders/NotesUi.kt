@@ -69,6 +69,7 @@ fun Home() {
     if (PendingOpen.evText != null && screen != "diary") screen = "diary"
     if (PendingOpen.noteId != null && screen != "notes") screen = "notes"
     if (PendingOpen.task != null && screen != "tasks") screen = "tasks"
+    if (PendingOpen.taskFilter != null && screen != "tasks") screen = "tasks"
     if ((PendingOpen.file != null || PendingOpen.template != null) && screen != "docs") screen = "docs"
     Box(Modifier.fillMaxSize()) {
         Root(onOpenNotes = { screen = "notes" }, onOpenDocs = { screen = "docs" }, onOpenDiary = { screen = "diary" })

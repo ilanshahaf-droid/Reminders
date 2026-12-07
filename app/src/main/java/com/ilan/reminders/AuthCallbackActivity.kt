@@ -16,7 +16,10 @@ class AuthCallbackActivity : Activity() {
         val app = applicationContext
         // com.ilan.reminders://open (from the home hub page): just bring the app up, no sign-in handling
         if (intent?.data?.host == "open") {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            // com.ilan.reminders://open/tasks or /overdue opens the reminder list with that filter
+            val f = when (intent?.data?.path) { "/tasks" -> "today"; "/overdue" -> "overdue"; else -> null }
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .apply { if (f != null) putExtra("openFilter", f) })
             finish(); return
         }
         val data = intent?.data

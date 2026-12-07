@@ -120,6 +120,10 @@ private fun takeTranscript(c: Context, i: Intent) {
 
 /** A Word / PDF file opened from another app ("Open with" or Share). */
 private fun takeEvent(c: Context, i: Intent) {
+    i.getStringExtra("openFilter")?.let { f ->
+        i.removeExtra("openFilter")
+        PendingOpen.taskFilter = if (f == "overdue") OVERDUE else TODAY
+    }
     val tid = i.getLongExtra("openTask", Long.MIN_VALUE)
     if (tid != Long.MIN_VALUE) {
         i.removeExtra("openTask")
@@ -145,6 +149,7 @@ object PendingOpen {
     var newNote by mutableStateOf(false)   // quick-note widget
     var template by mutableStateOf<String?>(null)   // HTML for a new Word document (note exported to Word)
     var evText by mutableStateOf<String?>(null)     // transcribed voice message -> new diary event
+    var taskFilter by mutableStateOf<Long?>(null)   // home hub / widget: open the reminder list on "today" or "overdue"
 }
 
 private fun takeShare(ctx: Context, i: Intent?) {
@@ -206,6 +211,7 @@ private const val NO_ALERT = -1L
 private const val TODAY = -2L
 private const val IMPORTANT = -3L
 private const val RECURRING = -4L
+private const val OVERDUE = -5L   // opened from the home hub: only overdue reminders
 private val Task.isRecurring get() = alertMode != "NONE" && repeat != "NONE"
 
 /** Default time for new reminders: the "defTime" setting (HH:mm), today or tomorrow if already past; otherwise the next full hour. */
@@ -254,6 +260,7 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
     val categories by dao.categories().collectAsState(initial = emptyList())
     var editor by remember { mutableStateOf<Task?>(null) }
     var filter by remember { mutableStateOf<Long?>(null) }
+    PendingOpen.taskFilter?.let { filter = it; PendingOpen.taskFilter = null }
     var showSettings by remember { mutableStateOf(false) }
     var showCats by remember { mutableStateOf(false) }
     var showSync by remember { mutableStateOf(false) }
@@ -379,6 +386,7 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                 else if (filter == NO_ALERT) it.alertMode == "NONE"
                 else if (filter == IMPORTANT) it.important
                 else if (filter == TODAY) it.alertMode != "NONE" && bucket(it, now) <= 1
+                else if (filter == OVERDUE) it.alertMode != "NONE" && bucket(it, now) == 0
                 else if (filter == RECURRING) it.isRecurring
                 else it.alertMode != "NONE" && !it.isRecurring && (filter == null || it.categoryId == filter)
                 (showDone || !it.done) && inList &&
@@ -411,6 +419,7 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                         if (filter == NO_ALERT) (if (n == 0) "הרשימה ריקה" else "$n פריטים ברשימה ללא התראה")
                                         else if (filter == IMPORTANT) (if (n == 0) "אין תזכורות חשובות" else "$n תזכורות חשובות")
                                         else if (filter == TODAY) (if (n == 0) "אין תזכורות להיום" else "$n תזכורות להיום")
+                                        else if (filter == OVERDUE) (if (n == 0) "אין תזכורות באיחור" else "$n תזכורות באיחור")
                                         else if (filter == RECURRING) (if (n == 0) "אין תזכורות חוזרות" else "$n תזכורות חוזרות")
                                         else if (n == 0) "אין תזכורות פעילות" else "$n תזכורות פעילות",
                                         style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant
@@ -882,7 +891,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v216") },
+        title = { Text("הגדרות · v219") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -931,6 +940,21 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("לפתוח במסך \"היום שלי\"", Modifier.weight(1f))
                     Switch(startToday, { startToday = it; prefs.edit().putBoolean("startToday", it).apply() })
+                }
+                HorizontalDivider()
+                var morningOn by remember { mutableStateOf(Morning.enabled(ctx)) }
+                var morningAt by remember { mutableStateOf(Morning.time(ctx)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("סיכום בוקר")
+                        Text("התראה כל בוקר: הלו״ז, המשימות ומה מחכה לאישור", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(morningOn, { morningOn = it; Morning.setEnabled(ctx, it) })
+                }
+                if (morningOn) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("06:30", "07:00", "07:30", "08:00", "08:30").forEach { t ->
+                        FilterChip(morningAt == t, { morningAt = t; Morning.setTime(ctx, t) }, label = { Text(t) })
+                    }
                 }
                 HorizontalDivider()
                 Text("משך הצלצול והרטט", fontWeight = FontWeight.Bold)

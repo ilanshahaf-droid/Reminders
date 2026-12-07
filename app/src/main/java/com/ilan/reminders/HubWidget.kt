@@ -121,8 +121,12 @@ object Hub {
         val now = System.currentTimeMillis(); val t0 = dayStart(); val t1 = dayStart(1); val t2 = dayStart(2)
         // tasks: straight from the phone's own database
         runCatching {
-            val live = AppDb.get(c).dao().active().filter { it.triggerAt < t1 }
-            out.put("tasks", JSONObject().put("today", live.size).put("overdue", live.count { it.repeat == "NONE" && it.triggerAt < t0 }))
+            // same rule as the app's "היום" filter: overdue one-time reminders + anything due today (lists without alerts excluded)
+            val live = AppDb.get(c).dao().active().filter { it.alertMode != "NONE" }
+            val over = live.filter { (it.repeat == "NONE" || (it.repeat == "LIST" && it.fired)) && it.triggerAt < now }
+            val todayN = live.count { it in over || it.triggerAt < t1 }
+            out.put("tasks", JSONObject().put("today", todayN).put("overdue", over.size)
+                .put("titles", JSONArray(live.filter { it in over || it.triggerAt < t1 }.sortedBy { it.triggerAt }.take(4).map { it.title })))
         }
         val b = runCatching { Sync.accessToken(c) }.getOrNull()
         if (b != null) {
@@ -298,7 +302,11 @@ class HubWidget : AppWidgetProvider() {
                 if (col != null) rv.setTextColor(labId, col)
                 rv.setOnClickPendingIntent(tileId, click)
             }
-            tile("tasks", R.id.hub_t_tasks, R.id.hub_n_tasks, R.id.hub_l_tasks, openApp) {
+            val ovN = d.optJSONObject("tasks")?.optInt("overdue") ?: 0
+            val openTasks = PendingIntent.getActivity(c, 309, Intent(c, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("openFilter", if (ovN > 0) "overdue" else "today"), imm)
+            tile("tasks", R.id.hub_t_tasks, R.id.hub_n_tasks, R.id.hub_l_tasks, openTasks) {
                 val ov = it.optInt("overdue"); Triple(it.optInt("today").toString(), if (ov > 0) "$ov באיחור" else "משימות היום", if (ov > 0) warn else null) }
             tile("budget", R.id.hub_t_budget, R.id.hub_n_budget, R.id.hub_l_budget, web(303, Hub.APP_URL["budget"]!!)) {
                 val s = it.optDouble("spent"); val t = it.optDouble("total")
