@@ -23,6 +23,45 @@ object GoogleCal {
     @Volatile var lastError = ""
 
     fun isGoogle(e: Ev) = e.id <= GID_BASE
+    /** negative id -> (calendar id, Google event id), filled while fetching */
+    private val meta = java.util.concurrent.ConcurrentHashMap<Long, Pair<String, String>>()
+    @Volatile private var tokVal = ""
+    @Volatile private var tokAt = 0L
+    private const val API = "https://www.googleapis.com/calendar/v3"
+
+    /** a Google access token (kept ~45 min) obtained through the Supabase edge function; null when not connected */
+    private fun token(ctx: Context): String? {
+        if (tokVal.isNotBlank() && System.currentTimeMillis() - tokAt < 45 * 60_000L) return tokVal
+        val (base, apikey, tok) = kotlinx.coroutines.runBlocking { Sync.accessToken(ctx) } ?: run { lastError = "לא מחובר ל-Supabase"; return null }
+        val r = call("POST", "$base/functions/v1/google-auth", mapOf("apikey" to apikey, "Authorization" to "Bearer $tok", "Content-Type" to "application/json"), """{"action":"refresh"}""")
+        if (r.first != 200) { lastError = "אין חיבור קבוע ל-Google (${r.first})"; return null }
+        tokVal = JSONObject(r.second).getString("access_token"); tokAt = System.currentTimeMillis()
+        return tokVal
+    }
+    private fun evUrl(id: Long): String? = meta[id]?.let { "$API/calendars/${URLEncoder.encode(it.first, "UTF-8")}/events/${URLEncoder.encode(it.second, "UTF-8")}" }
+
+    /** full Google event (description, guests, organizer ...) or null */
+    suspend fun details(ctx: Context, id: Long): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching {
+            val t = token(ctx) ?: return@withContext null; val u = evUrl(id) ?: return@withContext null
+            val r = call("GET", u, mapOf("Authorization" to "Bearer $t"))
+            if (r.first == 200) JSONObject(r.second) else { lastError = "קריאה ${r.first}"; null }
+        }.getOrNull()
+    }
+    suspend fun patch(ctx: Context, id: Long, body: JSONObject): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val t = token(ctx) ?: return@withContext false; val u = evUrl(id) ?: return@withContext false
+            val r = call("PATCH", "$u?sendUpdates=none", mapOf("Authorization" to "Bearer $t", "Content-Type" to "application/json"), body.toString())
+            if (r.first in 200..299) { cacheAt = 0; true } else { lastError = "עדכון ${r.first}: " + r.second.take(120); false }
+        }.getOrElse { lastError = it.message.orEmpty(); false }
+    }
+    suspend fun delete(ctx: Context, id: Long): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val t = token(ctx) ?: return@withContext false; val u = evUrl(id) ?: return@withContext false
+            val r = call("DELETE", "$u?sendUpdates=none", mapOf("Authorization" to "Bearer $t"))
+            if (r.first in 200..299 || r.first == 410) { cacheAt = 0; true } else { lastError = "מחיקה ${r.first}"; false }
+        }.getOrElse { lastError = it.message.orEmpty(); false }
+    }
 
     private fun call(method: String, url: String, headers: Map<String, String>, body: String? = null): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
@@ -69,6 +108,7 @@ object GoogleCal {
                     val b = if (allDay) LocalDate.parse(s.getString("date")).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() else java.time.OffsetDateTime.parse(s.getString("dateTime")).toInstant().toEpochMilli()
                     val f = if (allDay) LocalDate.parse(en.getString("date")).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() else java.time.OffsetDateTime.parse(en.getString("dateTime")).toInstant().toEpochMilli()
                     val id = GID_BASE - (e.getString("id").hashCode().toLong() and 0x7fffffffL)
+                    meta[id] = c.getString("id") to e.getString("id")
                     out.add(Ev(id, 0, e.optString("summary").ifBlank { "(ללא כותרת)" }, b, f, allDay, col, e.optString("location"), e.has("recurringEventId"), false))
                 }
             }

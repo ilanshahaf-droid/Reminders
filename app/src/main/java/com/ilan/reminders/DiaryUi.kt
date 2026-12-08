@@ -286,7 +286,7 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
     }
     val onDay: (LocalDate) -> Unit = { d -> dayEvSel = null; dayDlg = d }
     val onCellEv: (Ev, LocalDate) -> Unit = { e, d -> dayEvSel = e.id to e.begin; dayDlg = d }
-    val onEvent: (Ev) -> Unit = { e -> if (GoogleCal.isGoogle(e)) android.widget.Toast.makeText(ctx, "${e.title} · מיומן גוגל (לקריאה בלבד – לעריכה פתח את Google Calendar)", android.widget.Toast.LENGTH_LONG).show() else if (e.id < 0) remTask = taskList.firstOrNull { it.id == -e.id } else editing = EditTarget(e, e.days(zone).first, null) }
+    val onEvent: (Ev) -> Unit = { e -> if (e.id < 0 && !GoogleCal.isGoogle(e)) remTask = taskList.firstOrNull { it.id == -e.id } else editing = EditTarget(e, e.days(zone).first, null) }
     val onNew: (LocalDate, LocalTime?) -> Unit = { d, t -> editing = EditTarget(null, d, t) }
     var weekCell by remember { mutableStateOf(prefs.getString("weekCell", "chart") ?: "chart") }
     var showWeekCell by remember { mutableStateOf(false) }
@@ -483,7 +483,7 @@ private fun DayDialog(
                             if (i == sel.coerceAtMost(evs.size - 1)) {
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(Color(0xFFFAFAFA)).border(1.dp, Color(0xFFE0E0E0), RoundedCornerShape(4.dp))) {
                                     Column(Modifier.fillMaxWidth().background(col).padding(14.dp)) {
-                                        Text(if (isG) "מיומן גוגל · לקריאה בלבד" else if (isRem) "תזכורת" else cals.firstOrNull { it.id == e.calId }?.name.orEmpty(), color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp)
+                                        Text(if (isG) "יומן גוגל" else if (isRem) "תזכורת" else cals.firstOrNull { it.id == e.calId }?.name.orEmpty(), color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp)
                                         Text(e.title + (if (e.repeat) " ⇄" else ""), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Medium)
                                     }
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -513,10 +513,8 @@ private fun DayDialog(
                                         }
                                     }
                                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        if (isG) {
-                                            TextButton({
-                                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("content://com.android.calendar/time/" + e.begin)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                                            }) { Text("פתח ביומן", fontSize = 16.sp) }
+                                        if (false) {
+                                            Unit
                                         } else {
                                         if (!isRem) {
                                             TextButton({ delAsk = e }) { Text("🗑", fontSize = 24.sp) }
@@ -1145,6 +1143,7 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
 
     LaunchedEffect(src?.id) {
         if (src != null) {
+            val gj = if (GoogleCal.isGoogle(src)) GoogleCal.details(ctx, src.id) else null
             val f = withContext(Dispatchers.IO) { CalRepo.load(ctx, src.id) }
             full = if (ev != null) f else null          // a copy is saved as a new event
             title = f?.title ?: src.title
@@ -1162,12 +1161,37 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
             guests.clear(); guests.addAll(f?.guests.orEmpty())
             organizerTxt = f?.organizer.orEmpty(); marks = if (ev == null) emptyMap() else CalRepo.guestMarks(ctx, src.id)
             rep = if (ev == null) "" else f?.rrule.orEmpty()
+            if (gj != null) {
+                desc = gj.optString("description").replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n").replace(Regex("<[^>]+>"), "")
+                loc = gj.optString("location")
+                title = gj.optString("summary", src.title)
+                gj.optJSONObject("organizer")?.let { o -> organizerTxt = o.optString("displayName").ifBlank { o.optString("email") } }
+                val at = gj.optJSONArray("attendees")
+                if (at != null) for (k in 0 until at.length()) { val a = at.getJSONObject(k); val m = a.optString("email"); if (m.isNotBlank() && !a.optBoolean("organizer") && !a.optBoolean("resource")) guests.add(m) }
+                if (at != null) marks = (0 until at.length()).associate { k -> val a = at.getJSONObject(k); a.optString("email").lowercase() to when (a.optString("responseStatus")) { "accepted" -> "✅"; "declined" -> "❌"; "tentative" -> "❔"; else -> "⏳" } }
+            }
             loaded = true
         }
     }
     BackHandler { onClose() }
     val canWrite = cals.firstOrNull { it.id == calId }?.writable != false
     fun save() {
+        if (ev != null && GoogleCal.isGoogle(ev)) {
+            val body = org.json.JSONObject().put("summary", title.trim()).put("location", loc).put("description", desc)
+            if (allDay) {
+                body.put("start", org.json.JSONObject().put("date", sd.toString()).put("dateTime", org.json.JSONObject.NULL))
+                body.put("end", org.json.JSONObject().put("date", (if (ed.isBefore(sd)) sd else ed).plusDays(1).toString()).put("dateTime", org.json.JSONObject.NULL))
+            } else {
+                body.put("start", org.json.JSONObject().put("dateTime", sd.atTime(stT).atZone(zone).toOffsetDateTime().toString()).put("timeZone", zone.id).put("date", org.json.JSONObject.NULL))
+                body.put("end", org.json.JSONObject().put("dateTime", (if (ed.isBefore(sd)) sd else ed).atTime(enT).atZone(zone).toOffsetDateTime().toString()).put("timeZone", zone.id).put("date", org.json.JSONObject.NULL))
+            }
+            val gs = guests.toList()
+            scope.launch {
+                val ok = GoogleCal.patch(ctx, ev.id, body)
+                if (ok) onChanged() else android.widget.Toast.makeText(ctx, "השמירה בגוגל נכשלה: " + GoogleCal.lastError.take(160), android.widget.Toast.LENGTH_LONG).show()
+            }
+            return
+        }
         if (calId < 0) { android.widget.Toast.makeText(ctx, "אין יומן לכתיבה", android.widget.Toast.LENGTH_SHORT).show(); return }
         val s = EdState(title.trim(), calId, sd, stT, if (ed.isBefore(sd)) sd else ed, enT, allDay, loc, desc, rems.toList(), rep, avail, access, guests.toList())
         scope.launch {
@@ -1541,9 +1565,9 @@ private fun DeleteDialog(e: Ev, onClose: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var sc by remember { mutableStateOf(1) }
     AlertDialog(
-        onDismissRequest = onClose, title = { Text(if (e.repeat) "מחיקה" else "למחוק את האירוע?") },
+        onDismissRequest = onClose, title = { Text(if (e.repeat && !GoogleCal.isGoogle(e)) "מחיקה" else "למחוק את האירוע?") },
         text = {
-            if (e.repeat) Column {
+            if (e.repeat && !GoogleCal.isGoogle(e)) Column {
                 listOf(1 to "רק האירוע הזה", 2 to "האירוע הזה ואירועים עתידיים", 0 to "כל האירועים").forEach { (v, l) ->
                     Row(Modifier.fillMaxWidth().clickable { sc = v }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(sc == v, { sc = v }); Spacer(Modifier.width(6.dp)); Text(l, fontSize = 17.sp)
@@ -1554,6 +1578,10 @@ private fun DeleteDialog(e: Ev, onClose: () -> Unit, onDone: () -> Unit) {
         confirmButton = {
             TextButton({
                 scope.launch {
+                    if (GoogleCal.isGoogle(e)) {
+                        if (GoogleCal.delete(ctx, e.id)) onDone() else android.widget.Toast.makeText(ctx, "המחיקה בגוגל נכשלה: " + GoogleCal.lastError.take(160), android.widget.Toast.LENGTH_LONG).show()
+                        return@launch
+                    }
                     withContext(Dispatchers.IO) {
                         CalRepo.delete(ctx, e.id, e.begin, if (e.repeat) sc else 0)
                         if (!e.repeat || sc == 0) EventAtt.removeAll(ctx, e.id)
