@@ -251,6 +251,12 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                 .let { l -> val ai = EventAtt.ids(ctx) + DocLinks.eventIds(ctx); if (ai.isEmpty()) l else l.map { if (it.id in ai) it.copy(att = true) else it } }
                 .sortedBy { it.begin }
         }
+        // events the phone's own calendar sync has not delivered yet: read straight from Google, added after the first paint
+        val names = cals.filter { it.id in visible }.map { it.name }.toSet()
+        val extra = GoogleCal.fetch(ctx, from, to, names)
+        if (extra.isNotEmpty()) events = withContext(Dispatchers.Default) {
+            (events + extra).distinctBy { Triple(it.title.removePrefix("⏰ ").trim(), it.begin, it.allDay) }.sortedBy { it.begin }
+        }
     }
     DisposableEffect(Unit) {
         val o = object : ContentObserver(Handler(Looper.getMainLooper())) { override fun onChange(selfChange: Boolean) { tick++ } }
@@ -280,7 +286,7 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
     }
     val onDay: (LocalDate) -> Unit = { d -> dayEvSel = null; dayDlg = d }
     val onCellEv: (Ev, LocalDate) -> Unit = { e, d -> dayEvSel = e.id to e.begin; dayDlg = d }
-    val onEvent: (Ev) -> Unit = { e -> if (e.id < 0) remTask = taskList.firstOrNull { it.id == -e.id } else editing = EditTarget(e, e.days(zone).first, null) }
+    val onEvent: (Ev) -> Unit = { e -> if (GoogleCal.isGoogle(e)) android.widget.Toast.makeText(ctx, "${e.title} · מיומן גוגל (לקריאה בלבד – לעריכה פתח את Google Calendar)", android.widget.Toast.LENGTH_LONG).show() else if (e.id < 0) remTask = taskList.firstOrNull { it.id == -e.id } else editing = EditTarget(e, e.days(zone).first, null) }
     val onNew: (LocalDate, LocalTime?) -> Unit = { d, t -> editing = EditTarget(null, d, t) }
     var weekCell by remember { mutableStateOf(prefs.getString("weekCell", "chart") ?: "chart") }
     var showWeekCell by remember { mutableStateOf(false) }
