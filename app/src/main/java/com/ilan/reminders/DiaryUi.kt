@@ -478,11 +478,12 @@ private fun DayDialog(
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         evs.forEachIndexed { i, e ->
                             val col = evColor(e)
-                            val isRem = e.id < 0
+                            val isG = GoogleCal.isGoogle(e)
+                            val isRem = e.id < 0 && !isG
                             if (i == sel.coerceAtMost(evs.size - 1)) {
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(Color(0xFFFAFAFA)).border(1.dp, Color(0xFFE0E0E0), RoundedCornerShape(4.dp))) {
                                     Column(Modifier.fillMaxWidth().background(col).padding(14.dp)) {
-                                        Text(if (isRem) "תזכורת" else cals.firstOrNull { it.id == e.calId }?.name.orEmpty(), color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp)
+                                        Text(if (isG) "מיומן גוגל · לקריאה בלבד" else if (isRem) "תזכורת" else cals.firstOrNull { it.id == e.calId }?.name.orEmpty(), color = Color.White.copy(alpha = 0.9f), fontSize = 15.sp)
                                         Text(e.title + (if (e.repeat) " ⇄" else ""), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Medium)
                                     }
                                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -512,12 +513,18 @@ private fun DayDialog(
                                         }
                                     }
                                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        if (isG) {
+                                            TextButton({
+                                                runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("content://com.android.calendar/time/" + e.begin)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                            }) { Text("פתח ביומן", fontSize = 16.sp) }
+                                        } else {
                                         if (!isRem) {
                                             TextButton({ delAsk = e }) { Text("🗑", fontSize = 24.sp) }
                                             TextButton({ onCopy(e) }) { Text("📋", fontSize = 24.sp) }
                                             TextButton({ share(e) }) { Text("📤", fontSize = 24.sp) }
                                         }
                                         TextButton({ onEdit(e) }) { Text(if (isRem) "פתח בתזכורות" else "✏️", fontSize = if (isRem) 16.sp else 24.sp) }
+                                        }
                                     }
                                 }
                             } else {
