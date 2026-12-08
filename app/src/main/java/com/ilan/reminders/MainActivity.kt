@@ -892,7 +892,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v220") },
+        title = { Text("הגדרות · v221") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1245,10 +1245,14 @@ private fun CalDiag() {
             ctx.contentResolver.query(ub.build(), arrayOf(android.provider.CalendarContract.Instances.EVENT_ID), null, null, null)?.use { q -> while (q.moveToNext()) ids.add(q.getLong(0)) }
             val E = android.provider.CalendarContract.Events.CONTENT_URI
             ctx.contentResolver.query(E, arrayOf("_id", "title", "calendar_id", "dtstart", "deleted", "eventStatus", "selfAttendeeStatus", "calendar_displayName", "account_name", "visible", "organizer"),
-                "dtstart<? AND (dtend>? OR dtend IS NULL)", arrayOf(b.toString(), a.toString()), "dtstart ASC")?.use { q ->
+                "(dtstart>=? AND dtstart<?) OR (rrule IS NOT NULL AND dtstart<?)", arrayOf(a.toString(), b.toString(), b.toString()), "dtstart ASC")?.use { q ->
                 while (q.moveToNext()) {
                     val id = q.getLong(0)
-                    sb.append("• ").append(q.getString(1).orEmpty().ifBlank { "(ללא כותרת)" }).append("\n  יומן: ").append(q.getString(7)).append(" (").append(q.getString(8)).append(") מזהה ").append(q.getLong(2))
+                    val st = q.getLong(3)
+                    // a repeating event only counts when the system says it falls on this day; one-off events are listed by their start
+                    if (id !in ids && st !in a until b) continue
+                    if (q.getString(8).orEmpty().contains("samsungbirthday")) continue
+                    sb.append("• ").append(q.getString(1).orEmpty().ifBlank { "(ללא כותרת)" }).append(" · ").append(java.time.Instant.ofEpochMilli(st).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime().toString().replace("T", " ")).append("\n  יומן: ").append(q.getString(7)).append(" (").append(q.getString(8)).append(") מזהה ").append(q.getLong(2))
                         .append(" · נראה במערכת: ").append(q.getInt(9)).append(" · נמחק: ").append(q.getInt(4)).append(" · סטטוס: ").append(q.getInt(5)).append(" · תגובתי: ").append(q.getInt(6))
                         .append("\n  בשאילתת המערכת: ").append(if (id in ids) "כן" else "לא").append(" · מוצג בסדר יום: ").append(if (id in shown) "כן" else "לא").append(" · מארגן: ").append(q.getString(10).orEmpty()).append("\n")
                 }
