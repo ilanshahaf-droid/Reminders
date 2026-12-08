@@ -25,6 +25,8 @@ object GoogleCal {
     fun isGoogle(e: Ev) = e.id <= GID_BASE
     /** negative id -> (calendar id, Google event id), filled while fetching */
     private val meta = java.util.concurrent.ConcurrentHashMap<Long, Pair<String, String>>()
+    private val calNames = java.util.concurrent.ConcurrentHashMap<Long, String>()
+    fun calName(id: Long): String = calNames[id].orEmpty()
     @Volatile private var tokVal = ""
     @Volatile private var tokAt = 0L
     private const val API = "https://www.googleapis.com/calendar/v3"
@@ -45,7 +47,14 @@ object GoogleCal {
         runCatching {
             val t = token(ctx) ?: return@withContext null; val u = evUrl(id) ?: return@withContext null
             val r = call("GET", u, mapOf("Authorization" to "Bearer $t"))
-            if (r.first == 200) JSONObject(r.second) else { lastError = "קריאה ${r.first}"; null }
+            if (r.first == 200) {
+                val j = JSONObject(r.second)
+                if (j.optJSONObject("reminders")?.optBoolean("useDefault", true) != false) {
+                    val cr = call("GET", "$API/users/me/calendarList/${URLEncoder.encode(meta[id]!!.first, "UTF-8")}", mapOf("Authorization" to "Bearer $t"))
+                    if (cr.first == 200) JSONObject(cr.second).optJSONArray("defaultReminders")?.let { j.put("_defRem", it) }
+                }
+                j
+            } else { lastError = "קריאה ${r.first}"; null }
         }.getOrNull()
     }
     suspend fun patch(ctx: Context, id: Long, body: JSONObject): Boolean = withContext(Dispatchers.IO) {
@@ -75,6 +84,32 @@ object GoogleCal {
         } finally { c.disconnect() }
     }
 
+
+    // ---- on-disk cache: the diary paints Google events instantly from the last fetch, then refreshes in the background ----
+    private fun evToJson(e: Ev): JSONObject = JSONObject().put("id", e.id).put("t", e.title).put("b", e.begin).put("e", e.end).put("a", e.allDay).put("c", e.color)
+        .put("l", e.location).put("r", e.repeat).put("mc", meta[e.id]?.first.orEmpty()).put("mg", meta[e.id]?.second.orEmpty()).put("cn", calNames[e.id].orEmpty())
+    private fun persist(ctx: Context, evs: List<Ev>) {
+        runCatching {
+            val arr = JSONArray(); evs.forEach { arr.put(evToJson(it)) }
+            ctx.getSharedPreferences("gcal", Context.MODE_PRIVATE).edit().putString("evs", arr.toString()).apply()
+        }
+    }
+    /** last fetched Google events overlapping [from,to] (empty if none yet) */
+    fun cachedFor(ctx: Context, from: Long, to: Long): List<Ev> {
+        if (cache.isEmpty()) runCatching {
+            val arr = JSONArray(ctx.getSharedPreferences("gcal", Context.MODE_PRIVATE).getString("evs", "[]"))
+            val l = ArrayList<Ev>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val ev = Ev(o.getLong("id"), 0, o.getString("t"), o.getLong("b"), o.getLong("e"), o.getBoolean("a"), o.getInt("c"), o.getString("l"), o.getBoolean("r"), false)
+                meta[ev.id] = o.getString("mc") to o.getString("mg"); calNames[ev.id] = o.optString("cn")
+                l.add(ev)
+            }
+            cache = l
+        }
+        return cache.filter { it.end >= from && it.begin <= to }
+    }
+
     /** [names]: display names of the calendars the diary currently shows (only those are fetched) */
     suspend fun fetch(ctx: Context, from: Long, to: Long, names: Set<String>): List<Ev> = withContext(Dispatchers.IO) {
         val key = "$from:$to:${names.sorted()}"
@@ -89,15 +124,18 @@ object GoogleCal {
             if (cl.first != 200) { lastError = "calendarList ${cl.first}"; return@withContext cache }
             val cals = JSONObject(cl.second).optJSONArray("items") ?: JSONArray()
             val lo = java.time.Instant.ofEpochMilli(from).toString(); val hi = java.time.Instant.ofEpochMilli(to).toString()
-            val out = ArrayList<Ev>()
-            for (i in 0 until cals.length()) {
+            val out = java.util.Collections.synchronizedList(ArrayList<Ev>())
+            kotlinx.coroutines.coroutineScope {
+                (0 until cals.length()).map { i ->
+                    kotlinx.coroutines.async(Dispatchers.IO) {
+                        runCatching {
                 val c = cals.getJSONObject(i)
                 val name = c.optString("summaryOverride").ifBlank { c.optString("summary") }
-                if (c.optBoolean("selected", true).not() || (names.isNotEmpty() && name !in names && c.optString("summary") !in names)) continue
+                if (c.optBoolean("selected", true).not() || (names.isNotEmpty() && name !in names && c.optString("summary") !in names)) return@runCatching
                 val col = runCatching { android.graphics.Color.parseColor(c.optString("backgroundColor", "#4a7391")) }.getOrDefault(0xFF4A7391.toInt())
                 val er = call("GET", "$api/calendars/${URLEncoder.encode(c.getString("id"), "UTF-8")}/events?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin=${URLEncoder.encode(lo, "UTF-8")}&timeMax=${URLEncoder.encode(hi, "UTF-8")}", g)
-                if (er.first != 200) continue
-                val items = JSONObject(er.second).optJSONArray("items") ?: continue
+                if (er.first != 200) return@runCatching
+                val items = JSONObject(er.second).optJSONArray("items") ?: return@runCatching
                 for (k in 0 until items.length()) {
                     val e = items.getJSONObject(k)
                     if (e.optString("status") == "cancelled") continue
@@ -108,11 +146,15 @@ object GoogleCal {
                     val b = if (allDay) LocalDate.parse(s.getString("date")).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() else java.time.OffsetDateTime.parse(s.getString("dateTime")).toInstant().toEpochMilli()
                     val f = if (allDay) LocalDate.parse(en.getString("date")).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() else java.time.OffsetDateTime.parse(en.getString("dateTime")).toInstant().toEpochMilli()
                     val id = GID_BASE - (e.getString("id").hashCode().toLong() and 0x7fffffffL)
-                    meta[id] = c.getString("id") to e.getString("id")
+                    meta[id] = c.getString("id") to e.getString("id"); calNames[id] = name
                     out.add(Ev(id, 0, e.optString("summary").ifBlank { "(ללא כותרת)" }, b, f, allDay, col, e.optString("location"), e.has("recurringEventId"), false))
                 }
+                        }
+                    }
+                }.forEach { it.await() }
             }
-            cache = out; cacheKey = key; cacheAt = System.currentTimeMillis(); lastError = ""
+            val outL = out.toList(); persist(ctx, outL)
+            cache = outL; cacheKey = key; cacheAt = System.currentTimeMillis(); lastError = ""
             out
         }.getOrElse { lastError = it.message.orEmpty(); cache }
     }

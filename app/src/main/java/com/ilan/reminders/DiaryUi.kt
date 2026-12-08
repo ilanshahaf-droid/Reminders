@@ -251,12 +251,14 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                 .let { l -> val ai = EventAtt.ids(ctx) + DocLinks.eventIds(ctx); if (ai.isEmpty()) l else l.map { if (it.id in ai) it.copy(att = true) else it } }
                 .sortedBy { it.begin }
         }
-        // events the phone's own calendar sync has not delivered yet: read straight from Google, added after the first paint
+        // events the phone's own calendar sync has not delivered yet: read straight from Google. The last fetch is shown at once, then refreshed
+        val base = events
+        fun merged(extra: List<Ev>) = (base + extra).distinctBy { Triple(it.title.removePrefix("⏰ ").trim(), it.begin, it.allDay) }.sortedBy { it.begin }
         val names = cals.filter { it.id in visible }.map { it.name }.toSet()
+        val old = withContext(Dispatchers.IO) { GoogleCal.cachedFor(ctx, from, to) }
+        if (old.isNotEmpty()) events = withContext(Dispatchers.Default) { merged(old) }
         val extra = GoogleCal.fetch(ctx, from, to, names)
-        if (extra.isNotEmpty()) events = withContext(Dispatchers.Default) {
-            (events + extra).distinctBy { Triple(it.title.removePrefix("⏰ ").trim(), it.begin, it.allDay) }.sortedBy { it.begin }
-        }
+        if (extra.isNotEmpty() || old.isNotEmpty()) events = withContext(Dispatchers.Default) { merged(extra) }
     }
     DisposableEffect(Unit) {
         val o = object : ContentObserver(Handler(Looper.getMainLooper())) { override fun onChange(selfChange: Boolean) { tick++ } }
@@ -1168,6 +1170,10 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                 gj.optJSONObject("organizer")?.let { o -> organizerTxt = o.optString("displayName").ifBlank { o.optString("email") } }
                 val at = gj.optJSONArray("attendees")
                 if (at != null) for (k in 0 until at.length()) { val a = at.getJSONObject(k); val m = a.optString("email"); if (m.isNotBlank() && !a.optBoolean("organizer") && !a.optBoolean("resource")) guests.add(m) }
+                val ro = gj.optJSONObject("reminders")
+                val pops = if (ro?.optBoolean("useDefault", true) == false) ro.optJSONArray("overrides") else gj.optJSONArray("_defRem")
+                rems.clear()
+                if (pops != null) for (k in 0 until pops.length()) { val p = pops.getJSONObject(k); if (p.optString("method") != "email") rems.add(p.optInt("minutes")) }
                 if (at != null) marks = (0 until at.length()).associate { k -> val a = at.getJSONObject(k); a.optString("email").lowercase() to when (a.optString("responseStatus")) { "accepted" -> "✅"; "declined" -> "❌"; "tentative" -> "❔"; else -> "⏳" } }
             }
             loaded = true
@@ -1185,7 +1191,7 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                 body.put("start", org.json.JSONObject().put("dateTime", sd.atTime(stT).atZone(zone).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)).put("timeZone", zone.id).put("date", org.json.JSONObject.NULL))
                 body.put("end", org.json.JSONObject().put("dateTime", (if (ed.isBefore(sd)) sd else ed).atTime(enT).atZone(zone).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)).put("timeZone", zone.id).put("date", org.json.JSONObject.NULL))
             }
-            val gs = guests.toList()
+            body.put("reminders", org.json.JSONObject().put("useDefault", false).put("overrides", org.json.JSONArray().also { a -> rems.toList().distinct().forEach { m -> a.put(org.json.JSONObject().put("method", "popup").put("minutes", m)) } }))
             scope.launch {
                 val ok = GoogleCal.patch(ctx, ev.id, body)
                 if (ok) onChanged() else android.widget.Toast.makeText(ctx, "השמירה בגוגל נכשלה: " + GoogleCal.lastError.take(160), android.widget.Toast.LENGTH_LONG).show()
@@ -1231,10 +1237,12 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("כותרת") }, singleLine = true)
                 val cur = cals.firstOrNull { it.id == calId }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { pickCal = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(Color((cur?.color ?: 0xFF4A7391.toInt()) or 0xFF000000.toInt())))
+                val gEv = ev != null && GoogleCal.isGoogle(ev)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = !gEv) { pickCal = true }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(14.dp).clip(RoundedCornerShape(7.dp)).background(Color(((if (gEv) ev!!.color else cur?.color) ?: 0xFF4A7391.toInt()) or 0xFF000000.toInt())))
                     Spacer(Modifier.width(10.dp))
-                    Column { Text(cur?.name ?: "בחר יומן", fontSize = 16.sp); Text(cur?.account.orEmpty(), fontSize = 12.sp, color = Color.Gray) }
+                    if (gEv) Column { Text(GoogleCal.calName(ev!!.id).ifBlank { "יומן גוגל" }, fontSize = 16.sp); Text("יומן גוגל · נשמר ישירות בגוגל", fontSize = 12.sp, color = Color.Gray) }
+                    else Column { Text(cur?.name ?: "בחר יומן", fontSize = 16.sp); Text(cur?.account.orEmpty(), fontSize = 12.sp, color = Color.Gray) }
                 }
                 if (!canWrite) Text("היומן הזה לקריאה בלבד", color = RED, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
