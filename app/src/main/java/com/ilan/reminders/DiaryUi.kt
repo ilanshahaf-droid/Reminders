@@ -1114,6 +1114,8 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
     var avail by remember { mutableStateOf(if (isNew) DS.defAvail(ctx) else 0) }
     var access by remember { mutableStateOf(if (isNew) DS.defAccess(ctx) else 0) }
     val guests = remember { mutableStateListOf<String>() }
+    var organizerTxt by remember { mutableStateOf("") }
+    var marks by remember { mutableStateOf(emptyMap<String, String>()) }
     var guestIn by remember { mutableStateOf("") }
     var rep by remember { mutableStateOf("") }
     var repDlg by remember { mutableStateOf(false) }
@@ -1145,6 +1147,7 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
             docLinks.clear(); docLinks.addAll(DocLinks.forEvent(ctx, src.id))
             avail = f?.availability ?: 0; access = f?.access ?: 0
             guests.clear(); guests.addAll(f?.guests.orEmpty())
+            organizerTxt = f?.organizer.orEmpty(); marks = if (ev == null) emptyMap() else CalRepo.guestMarks(ctx, src.id)
             rep = if (ev == null) "" else f?.rrule.orEmpty()
             loaded = true
         }
@@ -1255,9 +1258,10 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                 TextButton({ picker.launch("image/*") }) { Text("＋ הוסף תמונה", color = Color(0xFFE91E63)) }
                 if (atts.isNotEmpty()) Text("התמונות נשמרות באפליקציה בלבד (לא ביומן גוגל). \"מחק אחרי האירוע\" מוחק את התמונה אוטומטית בתום האירוע.", fontSize = 12.sp, color = Color.Gray)
                 Text("👥 אורחים", fontWeight = FontWeight.Bold, color = INK)
+                if (organizerTxt.isNotBlank()) Text("👤 מארגן: $organizerTxt", fontSize = 14.sp, color = Color.Gray)
                 guests.toList().forEach { g ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(g, Modifier.weight(1f), fontSize = 15.sp)
+                        Text((marks[g.lowercase()]?.let { "$it " } ?: "") + g, Modifier.weight(1f), fontSize = 15.sp)
                         TextButton({ guests.remove(g) }) { Text("✕", color = RED) }
                     }
                 }

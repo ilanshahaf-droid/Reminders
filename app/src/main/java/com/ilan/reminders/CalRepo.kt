@@ -154,6 +154,25 @@ object CalRepo {
         r
     }.getOrNull()
 
+    /** reply of each guest, keyed by lower-case e-mail: ✅ accepted, ❌ declined, ❔ maybe, ⏳ no reply yet */
+    fun guestMarks(c: Context, id: Long): Map<String, String> {
+        val out = HashMap<String, String>()
+        runCatching {
+            c.contentResolver.query(
+                CalendarContract.Attendees.CONTENT_URI, arrayOf(CalendarContract.Attendees.ATTENDEE_EMAIL, CalendarContract.Attendees.ATTENDEE_STATUS),
+                "${CalendarContract.Attendees.EVENT_ID}=?", arrayOf(id.toString()), null
+            )?.use { q ->
+                while (q.moveToNext()) out[q.getString(0).orEmpty().lowercase()] = when (q.getInt(1)) {
+                    CalendarContract.Attendees.ATTENDEE_STATUS_ACCEPTED -> "✅"
+                    CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED -> "❌"
+                    CalendarContract.Attendees.ATTENDEE_STATUS_TENTATIVE -> "❔"
+                    else -> "⏳"
+                }
+            }
+        }
+        return out
+    }
+
     private fun reminderList(c: Context, id: Long): List<Int> {
         val out = ArrayList<Int>()
         runCatching {
