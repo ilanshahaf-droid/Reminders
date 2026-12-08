@@ -1182,8 +1182,8 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                 body.put("start", org.json.JSONObject().put("date", sd.toString()).put("dateTime", org.json.JSONObject.NULL))
                 body.put("end", org.json.JSONObject().put("date", (if (ed.isBefore(sd)) sd else ed).plusDays(1).toString()).put("dateTime", org.json.JSONObject.NULL))
             } else {
-                body.put("start", org.json.JSONObject().put("dateTime", sd.atTime(stT).atZone(zone).toOffsetDateTime().toString()).put("timeZone", zone.id).put("date", org.json.JSONObject.NULL))
-                body.put("end", org.json.JSONObject().put("dateTime", (if (ed.isBefore(sd)) sd else ed).atTime(enT).atZone(zone).toOffsetDateTime().toString()).put("timeZone", zone.id).put("date", org.json.JSONObject.NULL))
+                body.put("start", org.json.JSONObject().put("dateTime", sd.atTime(stT).atZone(zone).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)).put("timeZone", zone.id).put("date", org.json.JSONObject.NULL))
+                body.put("end", org.json.JSONObject().put("dateTime", (if (ed.isBefore(sd)) sd else ed).atTime(enT).atZone(zone).format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)).put("timeZone", zone.id).put("date", org.json.JSONObject.NULL))
             }
             val gs = guests.toList()
             scope.launch {

@@ -52,7 +52,7 @@ object GoogleCal {
         runCatching {
             val t = token(ctx) ?: return@withContext false; val u = evUrl(id) ?: return@withContext false
             val r = call("PATCH", "$u?sendUpdates=none", mapOf("Authorization" to "Bearer $t", "Content-Type" to "application/json"), body.toString())
-            if (r.first in 200..299) { cacheAt = 0; true } else { lastError = "עדכון ${r.first}: " + r.second.take(120); false }
+            if (r.first in 200..299) { cacheAt = 0; true } else { lastError = "עדכון ${r.first}: " + runCatching { JSONObject(r.second).getJSONObject("error").optString("message") }.getOrDefault(r.second.take(120)); false }
         }.getOrElse { lastError = it.message.orEmpty(); false }
     }
     suspend fun delete(ctx: Context, id: Long): Boolean = withContext(Dispatchers.IO) {
