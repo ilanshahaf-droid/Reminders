@@ -892,7 +892,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v222") },
+        title = { Text("הגדרות · v223") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1268,15 +1268,16 @@ private fun CalDiag() {
             }
             val sb = StringBuilder()
             accs.forEach { a ->
-                val on = android.content.ContentResolver.getSyncAutomatically(a, "com.android.calendar")
+                var on = android.content.ContentResolver.getSyncAutomatically(a, "com.android.calendar")
+                if (!on) runCatching { android.content.ContentResolver.setSyncAutomatically(a, "com.android.calendar", true); on = android.content.ContentResolver.getSyncAutomatically(a, "com.android.calendar") }
                 val master = android.content.ContentResolver.getMasterSyncAutomatically()
                 val b = android.os.Bundle().apply { putBoolean(android.content.ContentResolver.SYNC_EXTRAS_MANUAL, true); putBoolean(android.content.ContentResolver.SYNC_EXTRAS_EXPEDITED, true) }
                 android.content.ContentResolver.requestSync(a, "com.android.calendar", b)
-                sb.append("בקשת סנכרון נשלחה: ${a.name} · סנכרון יומן אוטומטי: ${if (on) "פעיל" else "כבוי"} · סנכרון כללי: ${if (master) "פעיל" else "כבוי"}\n")
+                sb.append("בקשת סנכרון נשלחה: ${a.name} · סנכרון יומן אוטומטי: ${if (on) "פעיל (הופעל עכשיו אם היה כבוי)" else "כבוי – יש להפעיל ידנית בהגדרות המכשיר ← חשבונות"} · סנכרון כללי: ${if (master) "פעיל" else "כבוי"}\n")
             }
             if (accs.isEmpty()) "לא נמצא חשבון גוגל במכשיר" else sb.toString() + "המתן דקה ובדוק שוב."
         }.getOrElse { "שגיאה: ${it.message}" }
-    }) { Text("🔄 בקש סנכרון יומן מגוגל") }
+    }) { Text("🔄 הפעל סנכרון יומן ובקש סנכרון") }
     if (out.isNotBlank()) SelectionContainer { Text(out, style = MaterialTheme.typography.bodySmall) }
 }
 
