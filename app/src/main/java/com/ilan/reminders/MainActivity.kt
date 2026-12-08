@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -891,7 +892,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v219") },
+        title = { Text("הגדרות · v220") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -964,6 +965,8 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                 DurationField(prefs, "vibSec")
                 Text("רטט בשעון", style = MaterialTheme.typography.bodySmall)
                 DurationField(prefs, "wvibSec")
+                HorizontalDivider()
+                CalDiag()
                 HorizontalDivider()
                 Text("נודניק (בדקות)")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1214,6 +1217,47 @@ private fun MoveToListDialog(lists: List<String>, count: Int, onDismiss: () -> U
     )
 }
 
+
+/** Diagnostic: lists every calendar event the phone holds on a date (all calendars, even hidden ones) and whether the diary query returns it. */
+@Composable
+private fun CalDiag() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var day by remember { mutableStateOf("15/12") }
+    var out by remember { mutableStateOf("") }
+    Text("אבחון יומן", fontWeight = FontWeight.Bold)
+    Text("מציג את כל האירועים שהטלפון מחזיק בתאריך מסוים, גם ביומנים מוסתרים, ואם הם מוצגים ביומן סדר יום", style = MaterialTheme.typography.bodySmall)
+    OutlinedTextField(day, { day = it }, Modifier.fillMaxWidth(), label = { Text("תאריך (יום/חודש)") }, singleLine = true)
+    Button({
+        out = runCatching {
+            val p = day.trim().split("/", ".")
+            val z = java.time.ZoneId.systemDefault()
+            val y = java.time.LocalDate.now().year
+            var d = java.time.LocalDate.of(y, p[1].trim().toInt(), p[0].trim().toInt())
+            if (d.isBefore(java.time.LocalDate.now().minusMonths(2))) d = d.plusYears(1)
+            val a = d.atStartOfDay(z).toInstant().toEpochMilli(); val b = d.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli()
+            val cals = CalRepo.calendars(ctx).associateBy { it.id }
+            val shown = CalRepo.events(ctx, a, b, cals.keys).map { it.id }.toSet()
+            val sb = StringBuilder()
+            // raw Instances (no calendar filter) so events of any calendar show up
+            val ub = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon()
+            android.content.ContentUris.appendId(ub, a); android.content.ContentUris.appendId(ub, b)
+            val ids = LinkedHashSet<Long>()
+            ctx.contentResolver.query(ub.build(), arrayOf(android.provider.CalendarContract.Instances.EVENT_ID), null, null, null)?.use { q -> while (q.moveToNext()) ids.add(q.getLong(0)) }
+            val E = android.provider.CalendarContract.Events.CONTENT_URI
+            ctx.contentResolver.query(E, arrayOf("_id", "title", "calendar_id", "dtstart", "deleted", "eventStatus", "selfAttendeeStatus", "calendar_displayName", "account_name", "visible", "organizer"),
+                "dtstart<? AND (dtend>? OR dtend IS NULL)", arrayOf(b.toString(), a.toString()), "dtstart ASC")?.use { q ->
+                while (q.moveToNext()) {
+                    val id = q.getLong(0)
+                    sb.append("• ").append(q.getString(1).orEmpty().ifBlank { "(ללא כותרת)" }).append("\n  יומן: ").append(q.getString(7)).append(" (").append(q.getString(8)).append(") מזהה ").append(q.getLong(2))
+                        .append(" · נראה במערכת: ").append(q.getInt(9)).append(" · נמחק: ").append(q.getInt(4)).append(" · סטטוס: ").append(q.getInt(5)).append(" · תגובתי: ").append(q.getInt(6))
+                        .append("\n  בשאילתת המערכת: ").append(if (id in ids) "כן" else "לא").append(" · מוצג בסדר יום: ").append(if (id in shown) "כן" else "לא").append(" · מארגן: ").append(q.getString(10).orEmpty()).append("\n")
+                }
+            }
+            if (sb.isEmpty()) "לא נמצאו אירועים בטלפון בתאריך $d" else sb.toString()
+        }.getOrElse { "שגיאה: ${it.message}" }
+    }) { Text("בדוק") }
+    if (out.isNotBlank()) SelectionContainer { Text(out, style = MaterialTheme.typography.bodySmall) }
+}
 
 /** Minutes + seconds entry for an alert duration kept (in seconds, 5 s – 60 min) in the app prefs. */
 @Composable
