@@ -2,6 +2,8 @@ package com.ilan.reminders
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -127,7 +129,7 @@ object GoogleCal {
             val out = java.util.Collections.synchronizedList(ArrayList<Ev>())
             kotlinx.coroutines.coroutineScope {
                 (0 until cals.length()).map { i ->
-                    kotlinx.coroutines.async(Dispatchers.IO) {
+                    async(Dispatchers.IO) {
                         runCatching {
                 val c = cals.getJSONObject(i)
                 val name = c.optString("summaryOverride").ifBlank { c.optString("summary") }
@@ -151,7 +153,7 @@ object GoogleCal {
                 }
                         }
                     }
-                }.forEach { it.await() }
+                }.awaitAll()
             }
             val outL = out.toList(); persist(ctx, outL)
             cache = outL; cacheKey = key; cacheAt = System.currentTimeMillis(); lastError = ""
