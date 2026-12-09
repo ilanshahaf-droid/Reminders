@@ -984,10 +984,35 @@ fun DeleteDocDialog(file: File, onDismiss: () -> Unit, onDeleted: () -> Unit) {
 }
 
 @SuppressLint("SetJavaScriptEnabled")
+/** Full-screen reading mode for document screens: hides the top bar and the system bars; restores them on exit / dispose. */
+@Composable
+fun rememberFullscreen(): androidx.compose.runtime.MutableState<Boolean> {
+    val st = remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
+    val actv = remember(ctx) { var c = ctx; while (c is android.content.ContextWrapper && c !is android.app.Activity) c = c.baseContext; c as? android.app.Activity }
+    LaunchedEffect(st.value) {
+        actv?.window?.let { w ->
+            val ic = androidx.core.view.WindowCompat.getInsetsController(w, w.decorView)
+            if (st.value) { ic.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; ic.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+            else ic.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    DisposableEffect(Unit) { onDispose { actv?.window?.let { w -> androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } } }
+    return st
+}
+
+@Composable
+fun FullscreenExit(fs: androidx.compose.runtime.MutableState<Boolean>) {
+    if (fs.value) Box(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.CenterEnd) {
+        TextButton({ fs.value = false }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)) { Text("⤡ יציאה ממסך מלא", fontSize = 12.sp) }
+    }
+}
+
 @Composable
 fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", onClose: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val fs = rememberFullscreen()
     val scope = rememberCoroutineScope()
     var cur by remember { mutableStateOf(file) }
     var title by remember { mutableStateOf(file?.nameWithoutExtension ?: "") }
@@ -1062,6 +1087,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", onClose: 
         if (!saving) requestSave(false)
     }
     BackHandler { requestSave(true) }
+    BackHandler(enabled = fs.value) { fs.value = false }
     LaunchedEffect(loaded) {
         if (loaded && file == null && template.isNotBlank()) {
             delay(400)
@@ -1088,7 +1114,8 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", onClose: 
     }
 
     Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        FullscreenExit(fs)
+        if (!fs.value) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ requestSave(true) }) { Icon(Icons.Default.Check, "סיום") }
             if (reading) Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             else { Text(if (saving) "שומר…" else if (!loaded) "טוען…" else "", color = cs.onSurfaceVariant, fontSize = 13.sp); Spacer(Modifier.weight(1f)) }
@@ -1103,6 +1130,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", onClose: 
                 }.isSuccess
                 if (!ok) Toast.makeText(ctx, "הקלדה קולית לא זמינה", Toast.LENGTH_SHORT).show()
             }) { Text("🎤", fontSize = 20.sp) }
+            IconButton({ fs.value = true }) { Text("⛶", fontSize = 20.sp) }
             Box {
                 IconButton({ moreMenu = true }) { Icon(Icons.Default.MoreVert, "עוד") }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
@@ -1322,6 +1350,7 @@ internal class PdfBridge(
 fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val fs = rememberFullscreen()
     var cur by remember { mutableStateOf(file) }
     var dirty by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf(false) }
@@ -1342,6 +1371,7 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     }
     fun finish() { if (dirty) confirm = true else onClose() }
     BackHandler { finish() }
+    BackHandler(enabled = fs.value) { fs.value = false }
     val scope = rememberCoroutineScope()
     var showSaveAs by remember { mutableStateOf(false) }
     var linkTick by remember { mutableStateOf(0) }
@@ -1357,7 +1387,8 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        FullscreenExit(fs)
+        if (!fs.value) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ finish() }) { Icon(Icons.Default.Check, "סיום") }
             Column(Modifier.weight(1f)) {
                 Text(cur.nameWithoutExtension, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
@@ -1367,6 +1398,7 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                 )
             }
             if (dirty) TextButton({ save(false, false) }) { Text("שמור") }
+            IconButton({ fs.value = true }) { Text("⛶", fontSize = 20.sp) }
             Box {
                 IconButton({ moreMenu = true }) { Icon(Icons.Default.MoreVert, "עוד") }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
@@ -1464,6 +1496,7 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
 fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
+    val fs = rememberFullscreen()
     var cur by remember { mutableStateOf(file) }
     var dirty by remember { mutableStateOf(false) }
     var opened by remember { mutableStateOf(false) }
@@ -1483,6 +1516,7 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     }
     fun finish() { if (dirty) confirm = true else onClose() }
     BackHandler { finish() }
+    BackHandler(enabled = fs.value) { fs.value = false }
     val scope = rememberCoroutineScope()
     var showSaveAs by remember { mutableStateOf(false) }
     var linkTick by remember { mutableStateOf(0) }
@@ -1498,7 +1532,8 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        FullscreenExit(fs)
+        if (!fs.value) Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ finish() }) { Icon(Icons.Default.Check, "סיום") }
             Column(Modifier.weight(1f)) {
                 Text(cur.nameWithoutExtension, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
@@ -1508,6 +1543,7 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                 )
             }
             if (dirty) TextButton({ save(false, false) }) { Text("שמור") }
+            IconButton({ fs.value = true }) { Text("⛶", fontSize = 20.sp) }
             Box {
                 IconButton({ moreMenu = true }) { Icon(Icons.Default.MoreVert, "עוד") }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
