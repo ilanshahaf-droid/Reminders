@@ -66,7 +66,17 @@ object Docs {
     }
     fun renameFav(c: Context, from: String, to: String) {
         if (from in favs(c)) { setFav(c, from, false); setFav(c, to, true) }
+        val o = openedMap(c); o[from]?.let { o.remove(from); o[to] = it; saveOpened(c, o) }
     }
+    private fun openedMap(c: Context): MutableMap<String, Long> {
+        val j = runCatching { JSONObject(prefs(c).getString("opened", "{}") ?: "{}") }.getOrElse { JSONObject() }
+        val m = mutableMapOf<String, Long>(); j.keys().forEach { m[it] = j.optLong(it) }; return m
+    }
+    private fun saveOpened(c: Context, m: Map<String, Long>) {
+        val j = JSONObject(); m.forEach { (k, v) -> j.put(k, v) }; prefs(c).edit().putString("opened", j.toString()).apply()
+    }
+    fun markOpened(c: Context, name: String) { val m = openedMap(c); m[name] = System.currentTimeMillis(); saveOpened(c, m) }
+    fun openedAt(c: Context, f: File): Long = openedMap(c)[f.name] ?: 0L
     @Synchronized fun setSource(c: Context, name: String, label: String) {
         val j = runCatching { JSONObject(prefs(c).getString("src", "{}") ?: "{}") }.getOrElse { JSONObject() }
         j.put(name, label); prefs(c).edit().putString("src", j.toString()).apply()
@@ -80,6 +90,7 @@ object Docs {
     }
     fun sectionOf(c: Context, f: File): String {
         if (isFav(c, f)) return "⭐ מועדפים"
+        if (openedAt(c, f) > 0) return "🕘 נפתחו לאחרונה"
         val days = (System.currentTimeMillis() - f.lastModified()) / 86_400_000L
         val sameDay = java.time.LocalDate.now() == java.time.Instant.ofEpochMilli(f.lastModified()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
         return if (sameDay) "היום" else if (days <= 1) "אתמול" else if (days <= 7) "השבוע" else if (days <= 31) "החודש" else "קודם"
@@ -89,9 +100,9 @@ object Docs {
 
     /** Favorites always first, then newest. */
     fun list(c: Context): List<File> {
-        val fv = favs(c)
+        val fv = favs(c); val op = openedMap(c)
         return dir(c).listFiles()?.filter { it.isFile && ext(it) in setOf("docx", "pdf", "xlsx", "pptx") }
-            ?.sortedWith(compareByDescending<File> { it.name in fv }.thenByDescending { it.lastModified() }) ?: emptyList()
+            ?.sortedWith(compareByDescending<File> { it.name in fv }.thenByDescending { op[it.name] ?: 0L }.thenByDescending { it.lastModified() }) ?: emptyList()
     }
 
     // ---- recycle bin: deleted documents are kept 30 days as "<deletedAt>__<name>" ----
@@ -107,6 +118,7 @@ object Docs {
         val dest = File(trashDir(c), System.currentTimeMillis().toString() + "__" + f.name)
         if (!f.renameTo(dest)) { f.copyTo(dest, true); f.delete() }
         Sync.markDocGone(c, f.name); setFav(c, f.name, false); unlink(c, f.name); moveSource(c, f.name, null)
+        openedMap(c).let { it.remove(f.name); saveOpened(c, it) }
     }
 
     /** Puts a document back. It gets a new modified time so the sync treats it as newer than the cloud's "deleted" mark. */
@@ -398,7 +410,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
     var viewing by remember { mutableStateOf<File?>(null) }
     var sheeting by remember { mutableStateOf<File?>(null) }
     var sliding by remember { mutableStateOf<File?>(null) }
-    fun openIt(f: File) { when (Docs.ext(f)) { "pdf" -> viewing = f; "xlsx" -> sheeting = f; "pptx" -> sliding = f; else -> editing = f } }
+    fun openIt(f: File) { Docs.markOpened(ctx, f.name); tick++; when (Docs.ext(f)) { "pdf" -> viewing = f; "xlsx" -> sheeting = f; "pptx" -> sliding = f; else -> editing = f } }
     var organizing by remember { mutableStateOf<File?>(null) }
     var toolsMenu by remember { mutableStateOf(false) }
     var mergeDlg by remember { mutableStateOf(false) }
@@ -1374,7 +1386,7 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     val web = remember { mutableStateOf<WebView?>(null) }
-    LaunchedEffect(fs.value) { web.value?.evaluateJavascript(fsJs(fs.value), null) }
+    LaunchedEffect(fs.value) { web.value?.evaluateJavascript(fsJs(fs.value), null); delay(400); web.value?.evaluateJavascript("window.__fsFit&&window.__fsFit(" + fs.value + ")", null) }
     val initial = remember { Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }
 
     fun save(copy: Boolean, thenClose: Boolean) {

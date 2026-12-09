@@ -365,6 +365,30 @@ function setZoom(z) {
   $('zl').textContent = Math.round(zoom * 100) + '%';
 }
 
+
+/* full screen: crop the white margins of the page so the content fills the screen width */
+window.__fsFit = async function (on) {
+  try {
+    if (!pages.length) return;
+    if (!on) { if (window.__fsZ) { window.__fsZ = 0; setZoom(1); } return; }
+    const p = pages[0], vp = p.page.getViewport({ scale: 0.4 });
+    const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    await p.page.render({ canvasContext: g, canvas: cv, viewport: vp }).promise;
+    const d = g.getImageData(0, 0, cv.width, cv.height).data; let l = cv.width, r = 0;
+    for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+      const i = (y * cv.width + x) * 4; if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) { if (x < l) l = x; if (x > r) r = x; }
+    }
+    if (r <= l) return;
+    const w = cv.width, cw = (r - l + 1) / w;
+    const z = Math.max(1, Math.min(2.2, 1 / Math.min(1, cw + 0.04)));
+    if (z < 1.08) return;
+    window.__fsZ = z; setZoom(z);
+    const sc = $('scroller'), mid = ((l + r) / 2) / w;
+    setTimeout(() => { sc.scrollLeft = mid * sc.scrollWidth - sc.clientWidth / 2; }, 250);
+  } catch (_) {}
+};
+
 /* ---------- toolbar ---------- */
 function setTool(t) {
   closeEditor(false);
