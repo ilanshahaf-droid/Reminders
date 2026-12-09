@@ -555,6 +555,15 @@ function drawBoxes() {
     if (f.kind === 'radio') f.options.forEach(o => mk(f, o.page, o.x, o.y, o.w, o.h, done)); else mk(f, f.page, f.x, f.y, f.w, f.h, done);
   });
 }
+function fldToggleInit() {
+  const b = $('fldTg'); if (!b) return;
+  const apply = off => { document.body.classList.toggle('nofld', off); b.classList.toggle('off', off); b.textContent = off ? '🚫 שדות מוסתרים' : '👁 שדות'; };
+  let off = false; try { off = localStorage.getItem('pdfFldOff') === '1'; } catch (_) {}
+  apply(off);
+  b.onclick = () => { off = !off; try { localStorage.setItem('pdfFldOff', off ? '1' : '0'); } catch (_) {} apply(off); };
+}
+document.addEventListener('DOMContentLoaded', fldToggleInit);
+if (document.readyState !== 'loading') fldToggleInit();
 function fillBarUpdate() {
   const n = fields.length, done = fields.filter(filledF).length;
   $('fillGo').classList.toggle('hide', !n);
