@@ -1001,10 +1001,21 @@ fun rememberFullscreen(): androidx.compose.runtime.MutableState<Boolean> {
     return st
 }
 
+/** CSS that strips the in-page toolbars (PDF tools, spreadsheet toolbar/tabs, text-editor toolbar) while full screen is on */
+fun fsJs(on: Boolean): String =
+    "(function(){var s=document.getElementById('fsx');if(!s){s=document.createElement('style');s.id='fsx';document.head.appendChild(s)}s.textContent='" +
+        (if (on) "#fbar,#sbar,#bar,#tray,#tb,#tabs,.ne-bar,.ne-row,.ne-pal{display:none!important}" else "") + "';window.dispatchEvent(new Event('resize'))})()"
+
+/** the only control left in full screen: a small round ✕ floating in the top corner */
 @Composable
 fun FullscreenExit(fs: androidx.compose.runtime.MutableState<Boolean>) {
-    if (fs.value) Box(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.CenterEnd) {
-        TextButton({ fs.value = false }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)) { Text("⤡ יציאה ממסך מלא", fontSize = 12.sp) }
+    if (fs.value) Box(Modifier.fillMaxWidth().height(0.dp)) {
+        androidx.compose.ui.window.Popup(alignment = Alignment.TopEnd, properties = androidx.compose.ui.window.PopupProperties(focusable = false)) {
+            Box(
+                Modifier.padding(10.dp).size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0x99000000)).clickable { fs.value = false },
+                contentAlignment = Alignment.Center
+            ) { Text("✕", color = Color.White, fontSize = 18.sp) }
+        }
     }
 }
 
@@ -1046,6 +1057,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", onClose: 
     var plain by remember { mutableStateOf("") }
     var hasImg by remember { mutableStateOf(false) }
     val web = remember { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(fs.value) { web.value?.evaluateJavascript(fsJs(fs.value), null); dv.value?.evaluateJavascript(fsJs(fs.value), null) }
     val voiceDoc = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
         if (r.resultCode == android.app.Activity.RESULT_OK && !text.isNullOrBlank())
@@ -1362,6 +1374,7 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     val web = remember { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(fs.value) { web.value?.evaluateJavascript(fsJs(fs.value), null) }
     val initial = remember { Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }
 
     fun save(copy: Boolean, thenClose: Boolean) {
@@ -1507,6 +1520,7 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     var moreMenu by remember { mutableStateOf(false) }
     val web = remember { mutableStateOf<WebView?>(null) }
+    LaunchedEffect(fs.value) { web.value?.evaluateJavascript(fsJs(fs.value), null) }
     val initial = remember { if (file.exists()) Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) else "" }
 
     fun save(copy: Boolean, thenClose: Boolean) {
