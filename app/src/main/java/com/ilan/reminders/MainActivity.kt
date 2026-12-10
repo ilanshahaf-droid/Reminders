@@ -150,11 +150,29 @@ object PendingOpen {
     var newNote by mutableStateOf(false)   // quick-note widget
     var template by mutableStateOf<String?>(null)   // HTML for a new Word document (note exported to Word)
     var evText by mutableStateOf<String?>(null)     // transcribed voice message -> new diary event
+    var scanBlobs by mutableStateOf<List<ByteArray>?>(null)   // images shared from the gallery -> straight into the scan editor
     var taskFilter by mutableStateOf<Long?>(null)   // home hub / widget: open the reminder list on "today" or "overdue"
 }
 
 private fun takeShare(ctx: Context, i: Intent?) {
     if (i == null) return
+    if ((i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) && i.type?.startsWith("image/") == true) {
+        val uris: List<Uri> = if (i.action == Intent.ACTION_SEND_MULTIPLE)
+            (if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)).orEmpty()
+        else listOfNotNull(if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        i.action = Intent.ACTION_MAIN
+        val app = ctx.applicationContext
+        Thread {
+            val blobs = uris.mapNotNull { u -> runCatching { app.contentResolver.openInputStream(u)!!.use { it.readBytes() } }.getOrNull() }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (blobs.isNotEmpty()) PendingOpen.scanBlobs = blobs
+                else android.widget.Toast.makeText(app, "לא נמצאו תמונות", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+        return
+    }
     val fileUri: Uri? = when (i.action) {
         Intent.ACTION_VIEW -> i.data
         Intent.ACTION_SEND ->
@@ -892,7 +910,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v232") },
+        title = { Text("הגדרות · v233") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }

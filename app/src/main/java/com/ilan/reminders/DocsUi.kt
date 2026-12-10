@@ -458,6 +458,10 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
             else job = PdfJobSpec("images", "תמונות", blobs)
         }
     }
+    val pendingScan = PendingOpen.scanBlobs
+    LaunchedEffect(pendingScan) {
+        if (pendingScan != null) { PendingOpen.scanBlobs = null; scanShots = pendingScan; scanDlg = true }
+    }
     val pendingTpl = PendingOpen.template
     LaunchedEffect(pendingTpl) {
         if (pendingTpl != null) { PendingOpen.template = null; template = pendingTpl; creating = true }

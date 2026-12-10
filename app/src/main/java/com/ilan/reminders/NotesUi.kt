@@ -61,7 +61,7 @@ fun Home() {
     var screen by rememberSaveable { mutableStateOf("diary") }
     val startCtx = LocalContext.current
     LaunchedEffect(Unit) {
-        if (PendingOpen.task == null && PendingOpen.noteId == null && PendingOpen.file == null && PendingShare.text == null && PendingOpen.evText == null &&
+        if (PendingOpen.task == null && PendingOpen.noteId == null && PendingOpen.file == null && PendingOpen.scanBlobs == null && PendingShare.text == null && PendingOpen.evText == null &&
             startCtx.getSharedPreferences("app", android.content.Context.MODE_PRIVATE).getBoolean("startToday", false)) TodayView.open = true
     }
     if ((PendingShare.text != null || PendingOpen.newNote) && screen != "notes") screen = "notes"
@@ -70,7 +70,7 @@ fun Home() {
     if (PendingOpen.noteId != null && screen != "notes") screen = "notes"
     if (PendingOpen.task != null && screen != "tasks") screen = "tasks"
     if (PendingOpen.taskFilter != null && screen != "tasks") screen = "tasks"
-    if ((PendingOpen.file != null || PendingOpen.template != null) && screen != "docs") screen = "docs"
+    if ((PendingOpen.file != null || PendingOpen.template != null || PendingOpen.scanBlobs != null) && screen != "docs") screen = "docs"
     Box(Modifier.fillMaxSize()) {
         Root(onOpenNotes = { screen = "notes" }, onOpenDocs = { screen = "docs" }, onOpenDiary = { screen = "diary" })
         if (screen == "notes") NotesHost(onReminders = { screen = "tasks" }, onDocs = { screen = "docs" }, onDiary = { screen = "diary" })

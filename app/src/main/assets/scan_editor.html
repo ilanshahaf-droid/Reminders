@@ -36,6 +36,15 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font-family:
 .opt.on{background:var(--acc);border-color:var(--acc);color:#fff}
 #sName{flex:1;font-size:18px;font-weight:700;background:transparent;color:var(--fg);border:0;border-bottom:1px solid #8886;padding:6px 0}
 #sThumb{width:64px;border-radius:8px;background:#fff}
+#order{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:20}
+#ogrid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:12px;align-content:start}
+.oc{background:var(--bar);border-radius:12px;padding:8px;text-align:center;border:3px solid transparent}
+.oc.sel{border-color:#ff3b57}
+.oc canvas{width:100%;height:150px;object-fit:contain;background:#fff;border-radius:6px;display:block}
+.oc .on{font-weight:700;margin:6px 0}
+.oc .ob{display:flex;gap:6px;justify-content:center}
+.oc .ob button{flex:1;border:0;border-radius:10px;background:var(--chip);color:var(--fg);height:38px;font-size:15px}
+.oc .ob button:disabled{opacity:.3}
 #make{position:fixed;left:16px;right:16px;bottom:14px;height:52px;font-size:18px;border-radius:26px}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 </style></head><body>
@@ -49,6 +58,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
   <div id="acts">
     <button id="delBtn"><i>🗑</i>מחיקה</button>
     <button id="retake"><i>📷</i>צילום מחדש</button>
+    <button id="ordBtn" class="filterOnly"><i>🔀</i>סידור דפים</button>
     <button id="addBtn" class="filterOnly"><i>➕</i>עוד דף</button>
     <button id="galBtn" class="filterOnly"><i>🖼</i>מהגלריה</button>
     <button id="rotL"><i>↺</i>שמאלה</button>
@@ -57,6 +67,10 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
     <button id="fullCrop" class="cropOnly hide"><i>⛶</i>ללא חיתוך</button>
     <button id="modeBtn"><i>✂️</i><span>חיתוך</span></button>
   </div>
+</div>
+<div id="order" class="hide">
+  <div class="top"><button class="ic" id="oBack">→</button><b style="font-size:19px;flex:1;padding:0 8px">סידור דפים</b><button class="pri" id="oDone">סיום</button></div>
+  <div id="ogrid"></div>
 </div>
 <div id="settings" class="hide">
   <div class="top"><button class="ic" id="sBack">→</button><b style="font-size:19px;flex:1;padding:0 8px">הגדרות PDF</b></div>

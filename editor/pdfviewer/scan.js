@@ -140,6 +140,24 @@ function del() {
   S.i = Math.min(S.i, S.pages.length - 1); render();
 }
 
+/* ---------- page order ---------- */
+function showOrder() {
+  $('order').classList.remove('hide');
+  const g = $('ogrid'); g.innerHTML = '';
+  const cur0 = cur();
+  S.pages.forEach((p, i) => {
+    const t = applyFilter(cropped(p, 260), p.filter), c = mk(t.width, t.height); c.getContext('2d').drawImage(t, 0, 0);
+    const d = document.createElement('div'); d.className = 'oc' + (p === cur0 ? ' sel' : '');
+    d.appendChild(c);
+    const n = document.createElement('div'); n.className = 'on'; n.textContent = 'עמוד ' + (i + 1); d.appendChild(n);
+    const ob = document.createElement('div'); ob.className = 'ob';
+    const mv = (label, to, dis) => { const b = document.createElement('button'); b.textContent = label; b.disabled = dis; b.onclick = () => { const [x] = S.pages.splice(i, 1); S.pages.splice(to, 0, x); S.i = S.pages.indexOf(cur0); showOrder(); }; ob.appendChild(b); };
+    mv('⏮ לראשון', 0, i === 0); mv('▶ קדימה', i - 1, i === 0); mv('◀ אחורה', i + 1, i === S.pages.length - 1);
+    d.appendChild(ob); g.appendChild(d);
+  });
+}
+function hideOrder() { $('order').classList.add('hide'); render(); }
+
 /* ---------- settings + build ---------- */
 const OPTS = {
   comp: [['low', 'דחיסה נמוכה (איכות גבוהה)'], ['med', 'דחיסה בינונית'], ['high', 'דחיסה גבוהה (קובץ קטן)']],
@@ -193,6 +211,7 @@ window.SC = {
     $('modeBtn').onclick = () => { S.mode = S.mode === 'crop' ? 'filter' : 'crop'; render(); };
     $('rotL').onclick = () => rotate(-90); $('rotR').onclick = () => rotate(90);
     $('delBtn').onclick = del;
+    $('ordBtn').onclick = showOrder; $('oBack').onclick = hideOrder; $('oDone').onclick = hideOrder;
     $('retake').onclick = () => A().camera('r' + S.i); $('addBtn').onclick = () => A().camera('a'); $('galBtn').onclick = () => A().gallery();
     $('autoCrop').onclick = () => { cur().crop = autoCrop(cur()); render(); };
     $('fullCrop').onclick = () => { cur().crop = { x: 0, y: 0, w: 1, h: 1 }; render(); };
@@ -207,6 +226,7 @@ window.SC = {
   },
   shot(b64, mode) { addPage(b64, mode && mode[0] === 'r' ? +mode.slice(1) : null); },
   back() {
+    if (!$('order').classList.contains('hide')) { hideOrder(); return; }
     if (S.screen === 'set') { S.screen = 'edit'; $('settings').classList.add('hide'); $('edit').classList.remove('hide'); render(); }
     else if (S.mode === 'crop') { S.mode = 'filter'; render(); }
     else A().close();
