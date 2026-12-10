@@ -506,7 +506,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
     var newDlg by remember { mutableStateOf(false) }
     var openDlg by remember { mutableStateOf(false) }
     val shown = files.filter { f ->
-        (typeFilter == "all" || Docs.ext(f) == typeFilter) && (query.isBlank() || f.shownName.contains(query.trim(), ignoreCase = true))
+        (typeFilter == "all" || (typeFilter == "scan" && Docs.sourceOf(ctx, f) == "סריקה") || Docs.ext(f) == typeFilter) && (query.isBlank() || f.shownName.contains(query.trim(), ignoreCase = true))
     }
     fun pickedUri(r: androidx.activity.result.ActivityResult): Uri? {
         val d = r.data ?: return null
@@ -624,6 +624,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                         TypeChip("Word", typeFilter == "docx", Color(0xFF1E5BB8)) { typeFilter = "docx" }
                         TypeChip("Excel", typeFilter == "xlsx", Color(0xFF1E8E3E)) { typeFilter = "xlsx" }
                         TypeChip("PowerPoint", typeFilter == "pptx", Color(0xFFD32F2F)) { typeFilter = "pptx" }
+                        TypeChip("📷 סריקות", typeFilter == "scan", Color(0xFF00838F)) { typeFilter = "scan" }
                         TypeChip("PDF", typeFilter == "pdf", Color(0xFF6A1B9A)) { typeFilter = "pdf" }
                         Spacer(Modifier.weight(1f))
                         IconButton({ searching = true }) { Icon(Icons.Default.Search, "חיפוש") }
@@ -791,7 +792,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
     if (scanDlg && scanShots.isNotEmpty()) ScanEditorScreen(
         scanShots, dark,
         onClose = { scanDlg = false; scanShots = emptyList() },
-        onCreated = { f -> scanDlg = false; scanShots = emptyList(); tick++; saveAsFor = f }
+        onCreated = { f -> scanDlg = false; scanShots = emptyList(); tick++; openIt(f) }
     )
 
     if (trashDlg) {

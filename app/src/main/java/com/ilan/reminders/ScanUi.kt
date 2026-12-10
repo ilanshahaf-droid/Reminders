@@ -79,7 +79,7 @@ fun ScanEditorScreen(shots: List<ByteArray>, dark: Boolean, onClose: () -> Unit,
                                     val out = withContext(Dispatchers.IO) {
                                         runCatching {
                                             val f = Docs.unique(ctx, name.ifBlank { defName }, "pdf")
-                                            f.writeBytes(Base64.decode(b64, Base64.DEFAULT)); f
+                                            f.writeBytes(Base64.decode(b64, Base64.DEFAULT)); Docs.setSource(ctx, f.name, "סריקה"); f
                                         }.getOrNull()
                                     }
                                     if (out != null) onCreated(out) else Toast.makeText(ctx, "השמירה נכשלה", Toast.LENGTH_SHORT).show()
