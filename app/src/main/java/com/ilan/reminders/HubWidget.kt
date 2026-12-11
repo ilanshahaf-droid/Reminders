@@ -308,6 +308,68 @@ object Hub {
     } }
 }
 
+/** What each widget shows: chosen info cards and app shortcuts (per widget, changeable from the widget's ⚙️). */
+object WidgetCfg {
+    data class Card(val key: String, val name: String, val icon: Int, val tile: Int, val dot: Int, val color: Int)
+    val CARDS = listOf(
+        Card("tasks", "משימות להיום", R.drawable.hub_ic_checklist, R.drawable.hub_tile_tasks, R.drawable.hub_dot_tasks, 0xFF4F46E5.toInt()),
+        Card("budget", "תקציב החודש", R.drawable.hub_ic_wallet, R.drawable.hub_tile_budget, R.drawable.hub_dot_budget, 0xFF16A34A.toInt()),
+        Card("shop", "רשימת קניות", R.drawable.hub_ic_cart, R.drawable.hub_tile_shop, R.drawable.hub_dot_shop, 0xFFF97316.toInt()),
+        Card("chores", "מטלות לאישור", R.drawable.hub_ic_bucket, R.drawable.hub_tile_chores, R.drawable.hub_dot_chores, 0xFF0D9488.toInt()),
+        Card("hetzi", "חצי חצי", R.drawable.hub_ic_scale, R.drawable.hub_tile_hetzi, R.drawable.hub_dot_hetzi, 0xFFDB2777.toInt()),
+        Card("kupa", "הקופה של איילה", R.drawable.hub_ic_pig, R.drawable.hub_tile_kupa, R.drawable.hub_dot_kupa, 0xFFD97706.toInt())
+    )
+    private const val GH = "https://ilanshahaf-droid.github.io/"
+    data class App(val key: String, val name: String, val icon: Int, val color: Int, val url: String? = null, val pkg: String? = null)
+    val APPS = listOf(
+        App("hub", "מסך בית", R.drawable.hub_ic_home, 0xFF4F46E5.toInt(), GH + "home-hub/"),
+        App("myapps", "האפליקציות שלי", R.drawable.hub_ic_grid, 0xFF0EA5E9.toInt(), GH + "My-apps/"),
+        App("reminders", "סדר יום", R.drawable.hub_ic_checklist, 0xFF4F46E5.toInt(), pkg = "com.ilan.reminders"),
+        App("contacts", "אנשי הקשר", R.drawable.hub_ic_book, 0xFF0284C7.toInt(), GH + "Contacts-web/", "com.ilan.contacts"),
+        App("messages", "ההודעות", R.drawable.hub_ic_msg, 0xFF16A34A.toInt(), pkg = "com.ilan.messages"),
+        App("vault", "הכספת", R.drawable.hub_ic_lock, 0xFF334155.toInt(), GH + "My-vault/", "com.ilan.vault"),
+        App("bt", "הבלוטות׳", R.drawable.hub_ic_bt, 0xFF2563EB.toInt(), pkg = "com.ilan.btmanager"),
+        App("car", "מצב נהיגה", R.drawable.hub_ic_car, 0xFFDC2626.toInt(), pkg = "com.ilan.carlauncher"),
+        App("timeout", "פסק זמן", R.drawable.hub_ic_moon, 0xFF7C3AED.toInt(), pkg = "com.ilan.timeout"),
+        App("budget", "תקציב", R.drawable.hub_ic_wallet, 0xFF16A34A.toInt(), GH + "My-budget-new/"),
+        App("shop", "משק בית", R.drawable.hub_ic_cart, 0xFFF97316.toInt(), GH + "House-manager/"),
+        App("hetzi", "חצי חצי", R.drawable.hub_ic_scale, 0xFFDB2777.toInt(), GH + "Hetzi-hetzi/"),
+        App("kupa", "הקופה", R.drawable.hub_ic_pig, 0xFFD97706.toInt(), GH + "Ayala-save-money/"),
+        App("chores", "מטלות", R.drawable.hub_ic_bucket, 0xFF0D9488.toInt(), GH + "Family-work/"),
+        App("memories", "הזכרונות", R.drawable.hub_ic_photo, 0xFF9333EA.toInt(), GH + "Vacation-album/"),
+        App("whereto", "לאן יוצאים", R.drawable.hub_ic_trees, 0xFF65A30D.toInt(), GH + "Where-to-go/"),
+        App("forms", "ממלא טפסים", R.drawable.hub_ic_file, 0xFF2563EB.toInt(), GH + "My-Forms/"),
+        App("consent", "הסכמת הורים", R.drawable.hub_ic_sign, 0xFF0891B2.toInt(), GH + "My-Forms/consent/"),
+        App("haifa", "מדריך חיפה", R.drawable.hub_ic_pin, 0xFF0891B2.toInt(), GH + "Haifa-guide/"),
+        App("health", "בריאות בפשטות", R.drawable.hub_ic_heartbeat, 0xFFE11D48.toInt(), GH + "Be-Healthy/"),
+        App("stream", "מה לצפות?", R.drawable.hub_ic_tv, 0xFF475569.toInt(), GH + "streaming-app/"),
+        App("games", "משחקים", R.drawable.hub_ic_dice, 0xFF7C3AED.toInt(), GH + "Family-games/"),
+        App("bone", "עד העצם", R.drawable.hub_ic_cards, 0xFFB45309.toInt(), GH + "Down-to-the-bone/"),
+        App("hart", "חרטטן!", R.drawable.hub_ic_tongue, 0xFFEA580C.toInt(), GH + "Shit-me-not/"),
+        App("kenlo", "כן·לא·אולי", R.drawable.hub_ic_heart, 0xFFE11D48.toInt(), GH + "Ken-lo-ulai/"),
+        App("couple", "כמה מכירים?", R.drawable.hub_ic_hearts, 0xFFDB2777.toInt(), GH + "couple-game/"),
+        App("english", "מילון בדרך", R.drawable.hub_ic_lang, 0xFF0D9488.toInt(), GH + "English-learning/")
+    )
+    private fun p(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE)
+    fun cards(c: Context, id: Int): List<Card> {
+        val v = p(c).getString("w${id}_cards", null) ?: return CARDS
+        return v.split(",").mapNotNull { k -> CARDS.firstOrNull { it.key == k } }
+    }
+    fun apps(c: Context, id: Int): List<App> {
+        val v = p(c).getString("w${id}_apps", null) ?: "contacts,messages,forms,memories,myapps"
+        return v.split(",").mapNotNull { k -> APPS.firstOrNull { it.key == k } }
+    }
+    fun save(c: Context, id: Int, cards: List<String>, apps: List<String>) =
+        p(c).edit().putString("w${id}_cards", cards.joinToString(",")).putString("w${id}_apps", apps.joinToString(",")).apply()
+
+    /** open an app shortcut: the installed app, else its web app, else the downloads page */
+    fun launch(c: Context, a: App): Intent {
+        if (a.pkg == c.packageName) return Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        a.pkg?.let { pk -> c.packageManager.getLaunchIntentForPackage(pk)?.let { return it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) } }
+        return Hub.webIntent(c, a.url ?: (GH + "My-apps/"), a.name)
+    }
+}
+
 /** Three entries in the widget picker (4x3, 4x2, 4x1); all resizable, the layout follows the actual size. */
 open class HubWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
@@ -330,26 +392,65 @@ open class HubWidget : AppWidgetProvider() {
         private val nf = NumberFormat.getIntegerInstance(Locale("he", "IL"))
         private fun money(v: Double) = "₪" + nf.format(abs(v).roundToLong())
         private fun hm(ms: Long) = Calendar.getInstance().apply { timeInMillis = ms }.let { String.format(Locale.US, "%02d:%02d", it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.MINUTE)) }
+        private val KINDS = listOf(HubWidget::class.java, HubWidgetMid::class.java, HubWidgetRow::class.java)
+        private const val IMM = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 
         fun updateAll(c: Context, spinning: Boolean = false) {
             val m = AppWidgetManager.getInstance(c)
-            for (k in listOf(HubWidget::class.java, HubWidgetMid::class.java, HubWidgetRow::class.java))
-                m.getAppWidgetIds(ComponentName(c, k)).forEach { render(c, m, it, spinning) }
+            for (k in KINDS) m.getAppWidgetIds(ComponentName(c, k)).forEach { render(c, m, it, spinning) }
         }
-
+        fun update(c: Context, id: Int) = render(c, AppWidgetManager.getInstance(c), id)
         fun anyPlaced(c: Context): Boolean {
             val m = AppWidgetManager.getInstance(c)
-            return listOf(HubWidget::class.java, HubWidgetMid::class.java, HubWidgetRow::class.java).any { m.getAppWidgetIds(ComponentName(c, it)).isNotEmpty() }
+            return KINDS.any { m.getAppWidgetIds(ComponentName(c, it)).isNotEmpty() }
         }
 
-        /** 4x1: the next event plus small counters in one line */
+        /** number, small line, colour of the small line, click */
+        private data class CardVal(val num: String, val lab: String, val labColor: Int?, val click: PendingIntent)
+        private fun cardVal(c: Context, d: JSONObject, k: String, rc: Int): CardVal {
+            val warn = 0xFFD97706.toInt(); val bad = 0xFFDC2626.toInt()
+            fun web(key: String) = PendingIntent.getActivity(c, rc, Hub.webIntent(c, Hub.APP_URL[key]!!), IMM)
+            val x = d.optJSONObject(k)
+            return when (k) {
+                "tasks" -> {
+                    val ov = x?.optInt("overdue") ?: 0
+                    val click = PendingIntent.getActivity(c, rc, Intent(c, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra("openFilter", if (ov > 0) "overdue" else "today"), IMM)
+                    if (x == null) CardVal("—", "משימות היום", null, click)
+                    else CardVal(x.optInt("today").toString(), if (ov > 0) "$ov באיחור" else "משימות היום", if (ov > 0) warn else null, click)
+                }
+                "budget" -> {
+                    if (x == null) CardVal("—", "תקציב", null, web(k)) else {
+                        val s = x.optDouble("spent"); val t = x.optDouble("total")
+                        if (t > 0) { val pc = (s / t * 100).roundToLong(); CardVal(money(s), "$pc% מהתקציב", if (pc > 100) bad else if (pc > 85) warn else null, web(k)) }
+                        else CardVal(money(s), "הוצאות החודש", null, web(k))
+                    }
+                }
+                "shop" -> CardVal(x?.optInt("count")?.toString() ?: "—", "חסרים בקניות", null, web(k))
+                "chores" -> {
+                    if (!Hub.downSignedIn(c)) CardVal("—", "צריך להתחבר", warn, PendingIntent.getActivity(c, rc, Intent(Intent.ACTION_VIEW, Uri.parse(Hub.downLoginUrl(c))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), IMM))
+                    else { val p = x?.optInt("pending") ?: 0; CardVal(x?.let { p.toString() } ?: "—", if (p > 0) "מטלות לאישור" else "מטלות · הכול אושר", if (p > 0) warn else null, web(k)) }
+                }
+                "hetzi" -> {
+                    if (!Hub.downSignedIn(c)) CardVal("—", "צריך להתחבר", warn, PendingIntent.getActivity(c, rc, Intent(Intent.ACTION_VIEW, Uri.parse(Hub.downLoginUrl(c))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), IMM))
+                    else { val bal = x?.optDouble("bal") ?: 0.0; CardVal(x?.let { money(bal) } ?: "—", if (abs(bal) < 0.5) "חצי חצי · מאוזן" else if (bal > 0) "קרן חייבת לך" else "אתה חייב לקרן", null, web(k)) }
+                }
+                else -> {   // kupa
+                    if (!Hub.downSignedIn(c)) CardVal("—", "צריך להתחבר", warn, PendingIntent.getActivity(c, rc, Intent(Intent.ACTION_VIEW, Uri.parse(Hub.downLoginUrl(c))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), IMM))
+                    else { val p = x?.optInt("pending") ?: 0; CardVal(x?.let { money(it.optDouble("balance")) } ?: "—", if (p > 0) "בקשה חדשה" else "הקופה של איילה", if (p > 0) warn else null, web(k)) }
+                }
+            }
+        }
+        private fun cfgIntent(c: Context, id: Int) = PendingIntent.getActivity(c, 20000 + id, Intent(c, HubWidgetConfigActivity::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), IMM)
+        private fun appIntent(c: Context, a: WidgetCfg.App, rc: Int) = PendingIntent.getActivity(c, rc, WidgetCfg.launch(c, a), IMM)
+
+        /** 4x1: the next event plus the chosen cards (as numbers) and apps (as icons) in one line */
         private fun renderRow(c: Context, m: AppWidgetManager, id: Int, spinning: Boolean) {
             val d = Hub.cached(c)
             val rv = RemoteViews(c.packageName, R.layout.hub_widget_row)
-            val imm = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            fun web(code: Int, url: String) = PendingIntent.getActivity(c, code, Hub.webIntent(c, url), imm)
             val w = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
-            // next event
             val sched = d.optJSONObject("sched"); val list = sched?.optJSONArray("list") ?: JSONArray()
             val now = System.currentTimeMillis()
             var next: JSONObject? = null
@@ -362,56 +463,60 @@ open class HubWidget : AppWidgetProvider() {
                 rv.setTextViewText(R.id.hubr_evwhen, if (spinning) "מתעדכן…" else "הלו״ז")
                 rv.setTextViewText(R.id.hubr_evtitle, if (sched == null) "פתח את סדר יום" else "אין אירועים " + (if (lbl == "היום") "נוספים היום" else "מחר"))
             }
-            rv.setOnClickPendingIntent(R.id.hubr_ev, PendingIntent.getActivity(c, 310, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), imm))
-            // counters
-            val warn = 0xFFD97706.toInt()
-            val t = d.optJSONObject("tasks"); val ov = t?.optInt("overdue") ?: 0
-            rv.setTextViewText(R.id.hubr_n_tasks, t?.optInt("today")?.toString() ?: "—")
-            if (ov > 0) rv.setTextColor(R.id.hubr_n_tasks, warn)
-            rv.setOnClickPendingIntent(R.id.hubr_tasks, PendingIntent.getActivity(c, 311, Intent(c, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra("openFilter", if (ov > 0) "overdue" else "today"), imm))
-            rv.setTextViewText(R.id.hubr_n_shop, d.optJSONObject("shop")?.optInt("count")?.toString() ?: "—")
-            rv.setOnClickPendingIntent(R.id.hubr_shop, web(312, Hub.APP_URL["shop"]!!))
-            val ch = d.optJSONObject("chores")?.optInt("pending")
-            rv.setTextViewText(R.id.hubr_n_chores, ch?.toString() ?: "—")
-            if ((ch ?: 0) > 0) rv.setTextColor(R.id.hubr_n_chores, warn)
-            rv.setOnClickPendingIntent(R.id.hubr_chores, web(313, Hub.APP_URL["chores"]!!))
-            val b = d.optJSONObject("budget")
-            rv.setTextViewText(R.id.hubr_n_budget, b?.let { val tot = it.optDouble("total"); if (tot > 0) (it.optDouble("spent") / tot * 100).roundToLong().toString() + "%" else money(it.optDouble("spent")) } ?: "—")
-            rv.setOnClickPendingIntent(R.id.hubr_budget, web(314, Hub.APP_URL["budget"]!!))
-            // narrow widget: keep the event, tasks and shopping
-            rv.setViewVisibility(R.id.hubr_budget, if (w >= 290) View.VISIBLE else View.GONE)
-            rv.setViewVisibility(R.id.hubr_chores, if (w >= 240 && Hub.downSignedIn(c)) View.VISIBLE else View.GONE)
-            rv.setOnClickPendingIntent(R.id.hubr_refresh, PendingIntent.getBroadcast(c, 315, Intent(c, HubWidget::class.java).setAction(ACTION_REFRESH), imm))
+            rv.setOnClickPendingIntent(R.id.hubr_ev, PendingIntent.getActivity(c, 10000 + id, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), IMM))
+            rv.setOnClickPendingIntent(R.id.hubr_home, PendingIntent.getActivity(c, 11000 + id, Hub.webIntent(c, Hub.HUB_URL), IMM))
+            // slots: chosen cards first, then chosen apps; as many as the width allows
+            val slots = listOf(
+                listOf(R.id.hubr_s1, R.id.hubr_sb1, R.id.hubr_si1, R.id.hubr_sn1), listOf(R.id.hubr_s2, R.id.hubr_sb2, R.id.hubr_si2, R.id.hubr_sn2),
+                listOf(R.id.hubr_s3, R.id.hubr_sb3, R.id.hubr_si3, R.id.hubr_sn3), listOf(R.id.hubr_s4, R.id.hubr_sb4, R.id.hubr_si4, R.id.hubr_sn4),
+                listOf(R.id.hubr_s5, R.id.hubr_sb5, R.id.hubr_si5, R.id.hubr_sn5), listOf(R.id.hubr_s6, R.id.hubr_sb6, R.id.hubr_si6, R.id.hubr_sn6))
+            val fit = ((w - 110) / 50).coerceIn(1, slots.size)
+            val items = WidgetCfg.cards(c, id).map { it as Any } + WidgetCfg.apps(c, id)
+            slots.forEachIndexed { i, (box, bg, ic, tx) ->
+                val it0 = if (i < fit) items.getOrNull(i) else null
+                rv.setViewVisibility(box, if (it0 != null) View.VISIBLE else View.GONE)
+                when (it0) {
+                    is WidgetCfg.Card -> {
+                        val v = cardVal(c, d, it0.key, 12000 + id * 10 + i)
+                        rv.setInt(bg, "setColorFilter", it0.color); rv.setImageViewResource(ic, it0.icon)
+                        rv.setTextViewText(tx, v.num); rv.setTextColor(tx, v.labColor ?: c.getColor(R.color.widget_text))
+                        rv.setOnClickPendingIntent(box, v.click)
+                    }
+                    is WidgetCfg.App -> {
+                        rv.setInt(bg, "setColorFilter", it0.color); rv.setImageViewResource(ic, it0.icon)
+                        rv.setTextViewText(tx, it0.name); rv.setTextColor(tx, c.getColor(R.color.widget_sub))
+                        rv.setOnClickPendingIntent(box, appIntent(c, it0, 12000 + id * 10 + i))
+                    }
+                }
+            }
             m.updateAppWidget(id, rv)
         }
 
         private fun render(c: Context, m: AppWidgetManager, id: Int, spinning: Boolean = false) {
-            val o0 = m.getAppWidgetOptions(id)
-            val h0 = o0.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: o0.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 250)
-            if (h0 < 105) { renderRow(c, m, id, spinning); return }
-            val d = Hub.cached(c)
-            val rv = RemoteViews(c.packageName, R.layout.hub_widget)
-            val imm = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            fun web(code: Int, url: String) = PendingIntent.getActivity(c, code, Hub.webIntent(c, url), imm)
-            val openApp = PendingIntent.getActivity(c, 300, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), imm)
-
-            // size: hide the events and the second row when the widget is small
             val o = m.getAppWidgetOptions(id)
             val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 250)
-            val downOn = Hub.downSignedIn(c)
-            val showRow2 = h >= 190 && downOn
-            val evSlots = when { h >= 330 -> 3; h >= 280 -> 2; h >= 240 -> 1; else -> 0 }
+            if (h < 105) { renderRow(c, m, id, spinning); return }
+            val d = Hub.cached(c)
+            val rv = RemoteViews(c.packageName, R.layout.hub_widget)
+            val openApp = PendingIntent.getActivity(c, 13000 + id, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), IMM)
+            val cards = WidgetCfg.cards(c, id); val apps = WidgetCfg.apps(c, id)
+
+            // what fits: first card row, apps, second card row, then events
+            var avail = h - 16 - 52
+            val row1 = cards.isNotEmpty() && avail >= 78; if (row1) avail -= 84
+            val appsRow = apps.isNotEmpty() && avail >= 58; if (appsRow) avail -= 62
+            val row2 = cards.size > 3 && avail >= 78; if (row2) avail -= 84
+            val evSlots = if (avail >= 52) ((avail - 20) / 34).coerceIn(0, 3) else 0
 
             // header
-            val cal = Calendar.getInstance()
-            val dateTxt = java.text.SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(cal.time)
+            val dateTxt = java.text.SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(Calendar.getInstance().time)
             val at = d.optLong("at", 0)
             rv.setTextViewText(R.id.hub_sub, if (spinning) "$dateTxt · מתעדכן…" else if (at > 0) "$dateTxt · עודכן ${hm(at)}" else dateTxt)
-            rv.setOnClickPendingIntent(R.id.hub_header, web(301, Hub.HUB_URL))
-            rv.setOnClickPendingIntent(R.id.hub_refresh, PendingIntent.getBroadcast(c, 302,
-                Intent(c, HubWidget::class.java).setAction(ACTION_REFRESH), imm))
+            val hubOpen = PendingIntent.getActivity(c, 14000 + id, Hub.webIntent(c, Hub.HUB_URL), IMM)
+            rv.setOnClickPendingIntent(R.id.hub_header, hubOpen)
+            rv.setOnClickPendingIntent(R.id.hub_home, hubOpen)
+            rv.setOnClickPendingIntent(R.id.hub_cfg, cfgIntent(c, id))
+            rv.setOnClickPendingIntent(R.id.hub_refresh, PendingIntent.getBroadcast(c, 302, Intent(c, HubWidget::class.java).setAction(ACTION_REFRESH), IMM))
 
             // events
             val sched = d.optJSONObject("sched"); val list = sched?.optJSONArray("list") ?: JSONArray()
@@ -428,37 +533,46 @@ open class HubWidget : AppWidgetProvider() {
                 }
             }
 
-            // tiles
-            val warn = 0xFFD97706.toInt(); val bad = 0xFFDC2626.toInt()
-            fun tile(k: String, tileId: Int, numId: Int, labId: Int, click: PendingIntent, fill: (JSONObject) -> Triple<String, String, Int?>) {
-                val x = d.optJSONObject(k)
-                val (n, l, col) = if (x == null) Triple("—", "", null) else fill(x)
-                rv.setTextViewText(numId, n); rv.setTextViewText(labId, l)
-                if (col != null) rv.setTextColor(labId, col)
-                rv.setOnClickPendingIntent(tileId, click)
+            // cards
+            val cardIds = listOf(
+                listOf(R.id.hub_c1, R.id.hub_cd1, R.id.hub_ci1, R.id.hub_cn1, R.id.hub_cl1), listOf(R.id.hub_c2, R.id.hub_cd2, R.id.hub_ci2, R.id.hub_cn2, R.id.hub_cl2),
+                listOf(R.id.hub_c3, R.id.hub_cd3, R.id.hub_ci3, R.id.hub_cn3, R.id.hub_cl3), listOf(R.id.hub_c4, R.id.hub_cd4, R.id.hub_ci4, R.id.hub_cn4, R.id.hub_cl4),
+                listOf(R.id.hub_c5, R.id.hub_cd5, R.id.hub_ci5, R.id.hub_cn5, R.id.hub_cl5), listOf(R.id.hub_c6, R.id.hub_cd6, R.id.hub_ci6, R.id.hub_cn6, R.id.hub_cl6))
+            cardIds.forEachIndexed { i, ids ->
+                val (box, dot, ic, num, lab) = ids
+                val cd = cards.getOrNull(i)
+                val shown = cd != null && ((i < 3 && row1) || (i >= 3 && row2))
+                rv.setViewVisibility(box, if (shown) View.VISIBLE else View.INVISIBLE)
+                if (cd != null && shown) {
+                    val v = cardVal(c, d, cd.key, 15000 + id * 10 + i)
+                    rv.setInt(box, "setBackgroundResource", cd.tile); rv.setInt(dot, "setBackgroundResource", cd.dot); rv.setImageViewResource(ic, cd.icon)
+                    rv.setTextViewText(num, v.num); rv.setTextViewText(lab, v.lab)
+                    rv.setTextColor(lab, v.labColor ?: c.getColor(R.color.widget_sub))
+                    rv.setOnClickPendingIntent(box, v.click)
+                }
             }
-            val ovN = d.optJSONObject("tasks")?.optInt("overdue") ?: 0
-            val openTasks = PendingIntent.getActivity(c, 309, Intent(c, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra("openFilter", if (ovN > 0) "overdue" else "today"), imm)
-            tile("tasks", R.id.hub_t_tasks, R.id.hub_n_tasks, R.id.hub_l_tasks, openTasks) {
-                val ov = it.optInt("overdue"); Triple(it.optInt("today").toString(), if (ov > 0) "$ov באיחור" else "משימות היום", if (ov > 0) warn else null) }
-            tile("budget", R.id.hub_t_budget, R.id.hub_n_budget, R.id.hub_l_budget, web(303, Hub.APP_URL["budget"]!!)) {
-                val s = it.optDouble("spent"); val t = it.optDouble("total")
-                if (t > 0) { val pc = (s / t * 100).roundToLong(); Triple(money(s), "$pc% מהתקציב", if (pc > 100) bad else if (pc > 85) warn else null) }
-                else Triple(money(s), "הוצאות החודש", null) }
-            tile("shop", R.id.hub_t_shop, R.id.hub_n_shop, R.id.hub_l_shop, web(304, Hub.APP_URL["shop"]!!)) {
-                Triple(it.optInt("count").toString(), "חסרים בקניות", null) }
-            tile("chores", R.id.hub_t_chores, R.id.hub_n_chores, R.id.hub_l_chores, web(305, Hub.APP_URL["chores"]!!)) {
-                val p = it.optInt("pending"); Triple(p.toString(), if (p > 0) "מטלות לאישור" else "מטלות · הכול אושר", if (p > 0) warn else null) }
-            tile("hetzi", R.id.hub_t_hetzi, R.id.hub_n_hetzi, R.id.hub_l_hetzi, web(306, Hub.APP_URL["hetzi"]!!)) {
-                val bal = it.optDouble("bal"); Triple(money(bal), if (abs(bal) < 0.5) "חצי חצי · מאוזן" else if (bal > 0) "קרן חייבת לך" else "אתה חייב לקרן", null) }
-            tile("kupa", R.id.hub_t_kupa, R.id.hub_n_kupa, R.id.hub_l_kupa, web(307, Hub.APP_URL["kupa"]!!)) {
-                val p = it.optInt("pending"); Triple(money(it.optDouble("balance")), if (p > 0) "בקשה חדשה" else "הקופה של איילה", if (p > 0) warn else null) }
+            rv.setViewVisibility(R.id.hub_row1, if (row1) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.hub_row2, if (row2) View.VISIBLE else View.GONE)
 
-            rv.setViewVisibility(R.id.hub_row2, if (showRow2) View.VISIBLE else View.GONE)
-            rv.setViewVisibility(R.id.hub_login, if (!downOn && h >= 190) View.VISIBLE else View.GONE)
-            if (!downOn) rv.setOnClickPendingIntent(R.id.hub_login, web(308, Hub.downLoginUrl(c)))
+            // app shortcuts
+            val appIds = listOf(
+                listOf(R.id.hub_a1, R.id.hub_ab1, R.id.hub_ai1, R.id.hub_al1), listOf(R.id.hub_a2, R.id.hub_ab2, R.id.hub_ai2, R.id.hub_al2),
+                listOf(R.id.hub_a3, R.id.hub_ab3, R.id.hub_ai3, R.id.hub_al3), listOf(R.id.hub_a4, R.id.hub_ab4, R.id.hub_ai4, R.id.hub_al4),
+                listOf(R.id.hub_a5, R.id.hub_ab5, R.id.hub_ai5, R.id.hub_al5))
+            rv.setViewVisibility(R.id.hub_apps, if (appsRow) View.VISIBLE else View.GONE)
+            appIds.forEachIndexed { i, (box, bg, ic, lab) ->
+                val a = apps.getOrNull(i)
+                rv.setViewVisibility(box, if (a != null) View.VISIBLE else View.INVISIBLE)
+                if (a != null) {
+                    rv.setInt(bg, "setColorFilter", a.color); rv.setImageViewResource(ic, a.icon); rv.setTextViewText(lab, a.name)
+                    rv.setOnClickPendingIntent(box, appIntent(c, a, 16000 + id * 10 + i))
+                }
+            }
+
+            val downOn = Hub.downSignedIn(c)
+            val needsDown = cards.any { it.key in setOf("chores", "hetzi", "kupa") }
+            rv.setViewVisibility(R.id.hub_login, if (!downOn && needsDown && avail >= 30 && evSlots == 0) View.VISIBLE else View.GONE)
+            if (!downOn) rv.setOnClickPendingIntent(R.id.hub_login, PendingIntent.getActivity(c, 308, Intent(Intent.ACTION_VIEW, Uri.parse(Hub.downLoginUrl(c))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), IMM))
             m.updateAppWidget(id, rv)
         }
     }

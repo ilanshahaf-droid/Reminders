@@ -7,4 +7,6 @@
     android:previewLayout="@layout/hub_widget"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
+    android:configure="com.ilan.reminders.HubWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:description="@string/hub_widget_desc" />

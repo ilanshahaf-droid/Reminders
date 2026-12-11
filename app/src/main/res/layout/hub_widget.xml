@@ -10,9 +10,13 @@
             <TextView android:id="@+id/hub_title" android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:text="מסך בית" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold"/>
             <TextView android:id="@+id/hub_sub" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:textColor="#D9FFFFFF" android:textSize="11sp" android:maxLines="1"/>
+                android:textColor="#D9FFFFFF" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
-        <ImageView android:id="@+id/hub_refresh" android:layout_width="32dp" android:layout_height="32dp" android:padding="7dp"
+        <ImageView android:id="@+id/hub_home" android:layout_width="32dp" android:layout_height="32dp" android:padding="7dp" android:layout_marginStart="4dp"
+            android:background="@drawable/hub_btn" android:src="@drawable/hub_ic_home" android:contentDescription="מסך בית"/>
+        <ImageView android:id="@+id/hub_cfg" android:layout_width="32dp" android:layout_height="32dp" android:padding="7dp" android:layout_marginStart="4dp"
+            android:background="@drawable/hub_btn" android:src="@drawable/hub_ic_settings" android:contentDescription="הגדרות הווידג'ט"/>
+        <ImageView android:id="@+id/hub_refresh" android:layout_width="32dp" android:layout_height="32dp" android:padding="7dp" android:layout_marginStart="4dp"
             android:background="@drawable/hub_btn" android:src="@drawable/hub_ic_refresh" android:contentDescription="רענון"/>
     </LinearLayout>
 
@@ -46,67 +50,114 @@
     </LinearLayout>
 
     <LinearLayout android:id="@+id/hub_row1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
-        <LinearLayout android:id="@+id/hub_t_tasks" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        <LinearLayout android:id="@+id/hub_c1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_tasks">
-            <FrameLayout android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_tasks">
-                <ImageView android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_checklist"/>
+            <FrameLayout android:id="@+id/hub_cd1" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_tasks">
+                <ImageView android:id="@+id/hub_ci1" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_checklist"/>
             </FrameLayout>
-            <TextView android:id="@+id/hub_n_tasks" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+            <TextView android:id="@+id/hub_cn1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
                 android:text="—" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <TextView android:id="@+id/hub_l_tasks" android:layout_width="match_parent" android:layout_height="wrap_content"
+            <TextView android:id="@+id/hub_cl1" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/widget_sub" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/hub_t_budget" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_budget">
-            <FrameLayout android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_budget">
-                <ImageView android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_wallet"/>
+        <LinearLayout android:id="@+id/hub_c2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_tasks">
+            <FrameLayout android:id="@+id/hub_cd2" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_tasks">
+                <ImageView android:id="@+id/hub_ci2" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_checklist"/>
             </FrameLayout>
-            <TextView android:id="@+id/hub_n_budget" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+            <TextView android:id="@+id/hub_cn2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
                 android:text="—" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <TextView android:id="@+id/hub_l_budget" android:layout_width="match_parent" android:layout_height="wrap_content"
+            <TextView android:id="@+id/hub_cl2" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/widget_sub" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/hub_t_shop" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_shop">
-            <FrameLayout android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_shop">
-                <ImageView android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_cart"/>
+        <LinearLayout android:id="@+id/hub_c3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_tasks">
+            <FrameLayout android:id="@+id/hub_cd3" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_tasks">
+                <ImageView android:id="@+id/hub_ci3" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_checklist"/>
             </FrameLayout>
-            <TextView android:id="@+id/hub_n_shop" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+            <TextView android:id="@+id/hub_cn3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
                 android:text="—" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <TextView android:id="@+id/hub_l_shop" android:layout_width="match_parent" android:layout_height="wrap_content"
+            <TextView android:id="@+id/hub_cl3" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/widget_sub" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
     </LinearLayout>
     <LinearLayout android:id="@+id/hub_row2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
-        <LinearLayout android:id="@+id/hub_t_chores" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_chores">
-            <FrameLayout android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_chores">
-                <ImageView android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_bucket"/>
+        <LinearLayout android:id="@+id/hub_c4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_tasks">
+            <FrameLayout android:id="@+id/hub_cd4" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_tasks">
+                <ImageView android:id="@+id/hub_ci4" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_checklist"/>
             </FrameLayout>
-            <TextView android:id="@+id/hub_n_chores" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+            <TextView android:id="@+id/hub_cn4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
                 android:text="—" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <TextView android:id="@+id/hub_l_chores" android:layout_width="match_parent" android:layout_height="wrap_content"
+            <TextView android:id="@+id/hub_cl4" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/widget_sub" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/hub_t_hetzi" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_hetzi">
-            <FrameLayout android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_hetzi">
-                <ImageView android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_scale"/>
+        <LinearLayout android:id="@+id/hub_c5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_tasks">
+            <FrameLayout android:id="@+id/hub_cd5" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_tasks">
+                <ImageView android:id="@+id/hub_ci5" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_checklist"/>
             </FrameLayout>
-            <TextView android:id="@+id/hub_n_hetzi" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+            <TextView android:id="@+id/hub_cn5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
                 android:text="—" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <TextView android:id="@+id/hub_l_hetzi" android:layout_width="match_parent" android:layout_height="wrap_content"
+            <TextView android:id="@+id/hub_cl5" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/widget_sub" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
-        <LinearLayout android:id="@+id/hub_t_kupa" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_kupa">
-            <FrameLayout android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_kupa">
-                <ImageView android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_pig"/>
+        <LinearLayout android:id="@+id/hub_c6" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:orientation="vertical" android:padding="9dp" android:background="@drawable/hub_tile_tasks">
+            <FrameLayout android:id="@+id/hub_cd6" android:layout_width="28dp" android:layout_height="28dp" android:background="@drawable/hub_dot_tasks">
+                <ImageView android:id="@+id/hub_ci6" android:layout_width="17dp" android:layout_height="17dp" android:layout_gravity="center" android:src="@drawable/hub_ic_checklist"/>
             </FrameLayout>
-            <TextView android:id="@+id/hub_n_kupa" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
+            <TextView android:id="@+id/hub_cn6" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp"
                 android:text="—" android:textColor="@color/widget_text" android:textSize="18sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
-            <TextView android:id="@+id/hub_l_kupa" android:layout_width="match_parent" android:layout_height="wrap_content"
+            <TextView android:id="@+id/hub_cl6" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:textColor="@color/widget_sub" android:textSize="11sp" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/hub_apps" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/hub_a1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="2dp">
+            <FrameLayout android:layout_width="38dp" android:layout_height="38dp">
+                <ImageView android:id="@+id/hub_ab1" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/hub_sq"/>
+                <ImageView android:id="@+id/hub_ai1" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/hub_ic_home"/>
+            </FrameLayout>
+            <TextView android:id="@+id/hub_al1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center"
+                android:textColor="@color/widget_sub" android:textSize="10.5sp" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/hub_a2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="2dp">
+            <FrameLayout android:layout_width="38dp" android:layout_height="38dp">
+                <ImageView android:id="@+id/hub_ab2" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/hub_sq"/>
+                <ImageView android:id="@+id/hub_ai2" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/hub_ic_home"/>
+            </FrameLayout>
+            <TextView android:id="@+id/hub_al2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center"
+                android:textColor="@color/widget_sub" android:textSize="10.5sp" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/hub_a3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="2dp">
+            <FrameLayout android:layout_width="38dp" android:layout_height="38dp">
+                <ImageView android:id="@+id/hub_ab3" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/hub_sq"/>
+                <ImageView android:id="@+id/hub_ai3" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/hub_ic_home"/>
+            </FrameLayout>
+            <TextView android:id="@+id/hub_al3" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center"
+                android:textColor="@color/widget_sub" android:textSize="10.5sp" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/hub_a4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="2dp">
+            <FrameLayout android:layout_width="38dp" android:layout_height="38dp">
+                <ImageView android:id="@+id/hub_ab4" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/hub_sq"/>
+                <ImageView android:id="@+id/hub_ai4" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/hub_ic_home"/>
+            </FrameLayout>
+            <TextView android:id="@+id/hub_al4" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center"
+                android:textColor="@color/widget_sub" android:textSize="10.5sp" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/hub_a5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="4dp" android:paddingBottom="2dp">
+            <FrameLayout android:layout_width="38dp" android:layout_height="38dp">
+                <ImageView android:id="@+id/hub_ab5" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/hub_sq"/>
+                <ImageView android:id="@+id/hub_ai5" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/hub_ic_home"/>
+            </FrameLayout>
+            <TextView android:id="@+id/hub_al5" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:gravity="center"
+                android:textColor="@color/widget_sub" android:textSize="10.5sp" android:maxLines="1" android:ellipsize="end"/>
         </LinearLayout>
     </LinearLayout>
 
