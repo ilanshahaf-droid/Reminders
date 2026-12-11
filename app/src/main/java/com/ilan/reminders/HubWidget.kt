@@ -54,9 +54,26 @@ object Hub {
         WebApp("shop", "קניות (משק בית)", GH + "House-manager/", listOf("Buy the way", "משק בית", "מה יש במקרר")),
         WebApp("chores", "מטלות הבית", GH + "Family-work/", listOf("מטלות")),
         WebApp("hetzi", "חצי חצי", GH + "Hetzi-hetzi/", listOf("חצי חצי")),
-        WebApp("kupa", "הקופה שלנו", GH + "Ayala-save-money/", listOf("הקופה", "דמי כיס"))
+        WebApp("kupa", "הקופה שלנו", GH + "Ayala-save-money/", listOf("הקופה", "דמי כיס")),
+        // the rest of the home hub's buttons
+        WebApp("memories", "הזכרונות שלנו", GH + "Vacation-album/", listOf("הזכרונות", "אלבום החופשות")),
+        WebApp("whereto", "לאן יוצאים", GH + "Where-to-go/", listOf("לאן יוצאים")),
+        WebApp("consent", "טופס הסכמה להורים", GH + "My-Forms/consent/", listOf("הסכמה")),
+        WebApp("forms", "ממלא טפסים", GH + "My-Forms/", listOf("ממלא טפסים", "טפסים", "משלים החתמות")),
+        WebApp("haifa", "מדריך חיפה", GH + "Haifa-guide/", listOf("מדריך חיפה", "Haifa")),
+        WebApp("health", "בריאות בפשטות", GH + "Be-Healthy/", listOf("בריאות בפשטות", "בריאות")),
+        WebApp("stream", "מה יש לצפות?", GH + "streaming-app/", listOf("מה יש לצפות", "מה לצפות")),
+        WebApp("games", "ערב משחקים משפחתי", GH + "Family-games/", listOf("ערב משחקים", "משחקים")),
+        WebApp("bone", "עד העצם", GH + "Down-to-the-bone/", listOf("עד העצם")),
+        WebApp("hart", "חרטטן!", GH + "Shit-me-not/", listOf("חרטטן")),
+        WebApp("kenlo", "כן · לא · אולי", GH + "Ken-lo-ulai/", listOf("כן · לא · אולי", "כן לא אולי")),
+        WebApp("couple", "כמה אנחנו מכירים?", GH + "couple-game/", listOf("כמה אנחנו", "מכירים")),
+        WebApp("english", "מילון בדרך", GH + "English-learning/", listOf("מילון בדרך", "אנגלית")),
+        WebApp("contactsweb", "אנשי הקשר – רשת", GH + "Contacts-web/", listOf("אנשי הקשר – גרסת רשת")),
+        WebApp("vaultweb", "הכספת – רשת", GH + "My-vault/", listOf("הכספת שלי – רשת"))
     )
-    fun webAppFor(url: String) = WEB_APPS.firstOrNull { url.startsWith(it.url) }
+    /** the longest matching address wins (My-Forms/consent/ before My-Forms/) */
+    fun webAppFor(url: String) = WEB_APPS.filter { url.startsWith(it.url) }.maxByOrNull { it.url.length }
 
     data class Launchable(val pkg: String, val label: String)
     /** every app on the phone's home screen / app drawer (installed web apps included) */
@@ -87,13 +104,21 @@ object Hub {
         }.getOrNull()?.let { return it }
         // 2. an installed app with the web app's name (works for Chrome and Samsung Internet installs)
         val norm = { x: String -> x.replace("'", "").replace("׳", "").trim() }
-        return all.firstOrNull { l -> app.labels.any { norm(l.label).contains(norm(it), ignoreCase = true) } && l.pkg != c.packageName }?.pkg
+        // most specific name first; an exact name beats a partial one
+        for (lb in app.labels) {
+            val n = norm(lb)
+            all.firstOrNull { norm(it.label).equals(n, ignoreCase = true) && it.pkg != c.packageName }?.let { return it.pkg }
+            all.firstOrNull { norm(it.label).contains(n, ignoreCase = true) && it.pkg != c.packageName }?.let { return it.pkg }
+        }
+        return null
     }
 
     /** Opens one of Ilan's web apps in its installed app instead of a browser tab; no installed app -> the browser. */
-    fun webIntent(c: Context, url: String): Intent {
+    fun webIntent(c: Context, url: String, name: String? = null): Intent {
         val plain = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val app = webAppFor(url) ?: return plain
+        // an app this list doesn't know yet: look for it by the name the home hub gave it
+        val app = webAppFor(url) ?: name?.takeIf { it.isNotBlank() && url.startsWith(GH) }
+            ?.let { WebApp("x_" + Uri.parse(url).pathSegments.firstOrNull(), it, url, listOf(it)) } ?: return plain
         val pkg = runCatching { targetPkg(c, app) }.getOrNull() ?: return plain
         return c.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) ?: plain
     }

@@ -1,6 +1,8 @@
 package com.ilan.reminders
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -20,10 +22,10 @@ fun HubLinksDialog(onClose: () -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf<Hub.WebApp?>(null) }
     AlertDialog(onDismissRequest = onClose, confirmButton = { TextButton(onClick = onClose) { Text("סגירה") } },
-        title = { Text("פתיחת אפליקציות מהווידג'ט") },
+        title = { Text("פתיחת אפליקציות ממסך הבית") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("לכל כרטיס בווידג'ט: איזו אפליקציה מותקנת תיפתח. \"אוטומטי\" מחפש אפליקציה מותקנת בשם המתאים.", style = MaterialTheme.typography.bodySmall)
+            Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("לכל אפליקציה במסך הבית ובווידג'ט: איזו אפליקציה מותקנת תיפתח. \"אוטומטי\" מחפש אפליקציה מותקנת בשם המתאים.", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(6.dp))
                 key(tick) {
                     Hub.WEB_APPS.forEach { app ->

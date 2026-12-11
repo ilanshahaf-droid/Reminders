@@ -21,7 +21,7 @@ class AuthCallbackActivity : Activity() {
             // com.ilan.reminders://open/web?u=<address>: open one of Ilan's web apps in its installed app
             if (path == "/web") {
                 val u = intent?.data?.getQueryParameter("u") ?: ""
-                if (u.startsWith("https://ilanshahaf-droid.github.io/")) startActivity(Hub.webIntent(this, u))
+                if (u.startsWith("https://ilanshahaf-droid.github.io/")) startActivity(Hub.webIntent(this, u, intent?.data?.getQueryParameter("n")))
                 finish(); return
             }
             if (path.startsWith("/app/")) {

@@ -910,7 +910,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v238") },
+        title = { Text("הגדרות · v239") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -964,8 +964,8 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                 var hubLinks by remember { mutableStateOf(false) }
                 Row(Modifier.fillMaxWidth().clickable { hubLinks = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("ווידג'ט מסך בית – פתיחת אפליקציות")
-                        Text("איזו אפליקציה מותקנת נפתחת מכל כרטיס", style = MaterialTheme.typography.bodySmall)
+                        Text("מסך בית – פתיחת אפליקציות")
+                        Text("איזו אפליקציה מותקנת נפתחת מכל כפתור במסך הבית ובווידג'ט", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 if (hubLinks) HubLinksDialog { hubLinks = false }
