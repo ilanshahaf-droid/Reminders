@@ -46,32 +46,56 @@ object Hub {
         "hetzi" to GH + "Hetzi-hetzi/", "kupa" to GH + "Ayala-save-money/"
     )
 
-    /**
-     * Opens one of Ilan's web apps in its installed app (a Chrome or Samsung Internet "installed app", i.e. a WebAPK)
-     * instead of a browser tab. Installed web apps register for their own address range, browsers for every address,
-     * so the app is whatever handles this address but not a generic one. No installed app -> the normal browser.
-     */
+    /** The web apps the widget opens: key, display name, address, names the installed app may have on the phone */
+    data class WebApp(val key: String, val name: String, val url: String, val labels: List<String>)
+    val WEB_APPS = listOf(
+        WebApp("hub", "מסך בית", GH + "home-hub/", listOf("מסך בית")),
+        WebApp("budget", "תקציב", GH + "My-budget-new/", listOf("מנהל התקציב", "התקציב")),
+        WebApp("shop", "קניות (משק בית)", GH + "House-manager/", listOf("Buy the way", "משק בית", "מה יש במקרר")),
+        WebApp("chores", "מטלות הבית", GH + "Family-work/", listOf("מטלות")),
+        WebApp("hetzi", "חצי חצי", GH + "Hetzi-hetzi/", listOf("חצי חצי")),
+        WebApp("kupa", "הקופה שלנו", GH + "Ayala-save-money/", listOf("הקופה", "דמי כיס"))
+    )
+    fun webAppFor(url: String) = WEB_APPS.firstOrNull { url.startsWith(it.url) }
+
+    data class Launchable(val pkg: String, val label: String)
+    /** every app on the phone's home screen / app drawer (installed web apps included) */
+    fun launchables(c: Context): List<Launchable> = runCatching {
+        val pm = c.packageManager
+        pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { Launchable(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
+            .distinctBy { it.pkg }.sortedBy { it.label }
+    }.getOrDefault(emptyList())
+
+    /** "" = automatic, "browser" = always the browser, otherwise a package chosen in settings */
+    fun choice(c: Context, key: String) = prefs(c).getString("open_$key", "") ?: ""
+    fun setChoice(c: Context, key: String, v: String) { prefs(c).edit().putString("open_$key", v).apply(); HubWidget.updateAll(c) }
+
+    /** which installed app opens this web app; null = none found (browser) */
+    fun targetPkg(c: Context, app: WebApp): String? {
+        val ch = choice(c, app.key)
+        if (ch == "browser") return null
+        val all = launchables(c)
+        if (ch.isNotBlank() && all.any { it.pkg == ch }) return ch
+        // 1. an app registered for this address range (Chrome WebAPK)
+        runCatching {
+            val pm = c.packageManager
+            fun handlers(u: String) = pm.queryIntentActivities(Intent(Intent.ACTION_VIEW, Uri.parse(u)).addCategory(Intent.CATEGORY_BROWSABLE),
+                android.content.pm.PackageManager.MATCH_ALL)
+            val browsers = handlers("https://example.com/").map { it.activityInfo.packageName }.toSet()
+            handlers(app.url).map { it.activityInfo.packageName }.firstOrNull { it !in browsers && it != c.packageName }
+        }.getOrNull()?.let { return it }
+        // 2. an installed app with the web app's name (works for Chrome and Samsung Internet installs)
+        val norm = { x: String -> x.replace("'", "").replace("׳", "").trim() }
+        return all.firstOrNull { l -> app.labels.any { norm(l.label).contains(norm(it), ignoreCase = true) } && l.pkg != c.packageName }?.pkg
+    }
+
+    /** Opens one of Ilan's web apps in its installed app instead of a browser tab; no installed app -> the browser. */
     fun webIntent(c: Context, url: String): Intent {
         val plain = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching {
-            val pm = c.packageManager
-            fun handlers(u: String) = pm.queryIntentActivities(
-                Intent(Intent.ACTION_VIEW, Uri.parse(u)).addCategory(Intent.CATEGORY_BROWSABLE),
-                android.content.pm.PackageManager.MATCH_ALL or android.content.pm.PackageManager.GET_RESOLVED_FILTER)
-            val browsers = handlers("https://example.com/").map { it.activityInfo.packageName }.toSet()
-            val apps = handlers(url).filter { it.activityInfo.packageName !in browsers && it.activityInfo.packageName != c.packageName }
-            // prefer the app whose address range is the longest match (e.g. My-Forms/consent/ over My-Forms/)
-            val best = apps.maxByOrNull { r ->
-                val f = r.filter
-                var len = 0
-                if (f != null) for (i in 0 until f.countDataPaths()) { val pp = f.getDataPath(i).path; if (Uri.parse(url).path?.startsWith(pp) == true) len = maxOf(len, pp.length) }
-                len
-            }
-            if (best != null) Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                .setClassName(best.activityInfo.packageName, best.activityInfo.name)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            else plain
-        }.getOrDefault(plain)
+        val app = webAppFor(url) ?: return plain
+        val pkg = runCatching { targetPkg(c, app) }.getOrNull() ?: return plain
+        return c.packageManager.getLaunchIntentForPackage(pkg)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) ?: plain
     }
 
     fun prefs(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE)

@@ -23,6 +23,11 @@
         <package android:name="com.ilan.btmanager" />
         <package android:name="com.ilan.carlauncher" />
         <package android:name="com.ilan.timeout" />
+        <!-- installed apps (incl. web apps installed from Chrome / Samsung Internet) for the home hub widget -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <!-- to find the installed web apps (WebAPKs) of the home hub links, and the browsers -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
