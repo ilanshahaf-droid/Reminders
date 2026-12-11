@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal"
+    android:padding="6dp" android:layoutDirection="rtl" android:background="@drawable/hub_bg" android:gravity="center_vertical">
+    <LinearLayout android:id="@+id/hubr_ev" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/hub_header" android:paddingStart="10dp" android:paddingEnd="4dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+            <TextView android:id="@+id/hubr_evwhen" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#D9FFFFFF" android:textSize="11sp" android:maxLines="1"/>
+            <TextView android:id="@+id/hubr_evtitle" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+        </LinearLayout>
+        <ImageView android:id="@+id/hubr_refresh" android:layout_width="28dp" android:layout_height="28dp" android:padding="6dp"
+            android:background="@drawable/hub_btn" android:src="@drawable/hub_ic_refresh" android:contentDescription="רענון"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/hubr_tasks" android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="44dp"
+        android:layout_marginStart="4dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/hub_tile_tasks" android:paddingStart="6dp" android:paddingEnd="6dp">
+        <FrameLayout android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/hub_dot_tasks">
+            <ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_gravity="center" android:src="@drawable/hub_ic_checklist"/>
+        </FrameLayout>
+        <TextView android:id="@+id/hubr_n_tasks" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:text="—" android:textColor="@color/widget_text" android:textSize="14sp" android:textStyle="bold" android:maxLines="1"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/hubr_shop" android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="44dp"
+        android:layout_marginStart="4dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/hub_tile_shop" android:paddingStart="6dp" android:paddingEnd="6dp">
+        <FrameLayout android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/hub_dot_shop">
+            <ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_gravity="center" android:src="@drawable/hub_ic_cart"/>
+        </FrameLayout>
+        <TextView android:id="@+id/hubr_n_shop" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:text="—" android:textColor="@color/widget_text" android:textSize="14sp" android:textStyle="bold" android:maxLines="1"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/hubr_chores" android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="44dp"
+        android:layout_marginStart="4dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/hub_tile_chores" android:paddingStart="6dp" android:paddingEnd="6dp">
+        <FrameLayout android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/hub_dot_chores">
+            <ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_gravity="center" android:src="@drawable/hub_ic_bucket"/>
+        </FrameLayout>
+        <TextView android:id="@+id/hubr_n_chores" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:text="—" android:textColor="@color/widget_text" android:textSize="14sp" android:textStyle="bold" android:maxLines="1"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/hubr_budget" android:layout_width="wrap_content" android:layout_height="match_parent" android:minWidth="44dp"
+        android:layout_marginStart="4dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/hub_tile_budget" android:paddingStart="6dp" android:paddingEnd="6dp">
+        <FrameLayout android:layout_width="22dp" android:layout_height="22dp" android:background="@drawable/hub_dot_budget">
+            <ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_gravity="center" android:src="@drawable/hub_ic_wallet"/>
+        </FrameLayout>
+        <TextView android:id="@+id/hubr_n_budget" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:text="—" android:textColor="@color/widget_text" android:textSize="14sp" android:textStyle="bold" android:maxLines="1"/>
+    </LinearLayout>
+</LinearLayout>

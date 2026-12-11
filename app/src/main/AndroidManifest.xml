@@ -18,6 +18,11 @@
         <package android:name="com.google.android.apps.docs" />
         <package android:name="com.microsoft.skydrive" />
         <package android:name="com.ilan.contacts" />
+        <package android:name="com.ilan.messages" />
+        <package android:name="com.ilan.vault" />
+        <package android:name="com.ilan.btmanager" />
+        <package android:name="com.ilan.carlauncher" />
+        <package android:name="com.ilan.timeout" />
     </queries>
 
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
@@ -151,7 +156,19 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/note_widget_info" />
         </receiver>
         <receiver android:name=".MorningReceiver" android:exported="false" />
-        <receiver android:name=".HubWidget" android:exported="true" android:label="מסך בית">
+        <receiver android:name=".HubWidgetRow" android:exported="true" android:label="מסך בית · שורה">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hub_widget_row_info" />
+        </receiver>
+        <receiver android:name=".HubWidgetMid" android:exported="true" android:label="מסך בית · בינוני">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/hub_widget_mid_info" />
+        </receiver>
+        <receiver android:name=".HubWidget" android:exported="true" android:label="מסך בית · גדול">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

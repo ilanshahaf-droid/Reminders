@@ -504,8 +504,7 @@ class SyncWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
         if (Sync.configured(applicationContext)) Sync.syncNow(applicationContext)
         // keep the "מסך בית" widget fresh (only when one is on the home screen)
         runCatching {
-            val m = android.appwidget.AppWidgetManager.getInstance(applicationContext)
-            if (m.getAppWidgetIds(android.content.ComponentName(applicationContext, HubWidget::class.java)).isNotEmpty()) Hub.refresh(applicationContext)
+            if (HubWidget.anyPlaced(applicationContext)) Hub.refresh(applicationContext)
         }
         return Result.success()
     }

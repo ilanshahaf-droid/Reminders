@@ -35,6 +35,9 @@ import kotlin.math.roundToLong
 object Hub {
     private const val GH = "https://ilanshahaf-droid.github.io/"
     const val HUB_URL = GH + "home-hub/"
+    const val MY_APPS_PAGE = GH + "My-apps/"
+    /** Ilan's own Android apps that the hub may open (anything else is refused) */
+    val MY_APPS = setOf("com.ilan.contacts", "com.ilan.messages", "com.ilan.vault", "com.ilan.btmanager", "com.ilan.carlauncher", "com.ilan.timeout", "com.ilan.reminders")
     private const val DOWN_URL = "https://btbqngxgxsvbcocxxdhk.supabase.co"
     private const val DOWN_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ0YnFuZ3hneHN2YmNvY3h4ZGhrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTAwNzAwOTUsImV4cCI6MjEwNTY0NjA5NX0.Lf2BYf77Xtkp6zWyuDx8TF9BM9ceEIAG6IFVw3Viso8"
     private const val REDIRECT = "com.ilan.reminders://auth/hub"
@@ -228,7 +231,8 @@ object Hub {
     } }
 }
 
-class HubWidget : AppWidgetProvider() {
+/** Three entries in the widget picker (4x3, 4x2, 4x1); all resizable, the layout follows the actual size. */
+open class HubWidget : AppWidgetProvider() {
     override fun onUpdate(c: Context, m: AppWidgetManager, ids: IntArray) {
         ids.forEach { render(c, m, it) }
         Hub.refreshAsync(c)
@@ -252,10 +256,64 @@ class HubWidget : AppWidgetProvider() {
 
         fun updateAll(c: Context, spinning: Boolean = false) {
             val m = AppWidgetManager.getInstance(c)
-            m.getAppWidgetIds(ComponentName(c, HubWidget::class.java)).forEach { render(c, m, it, spinning) }
+            for (k in listOf(HubWidget::class.java, HubWidgetMid::class.java, HubWidgetRow::class.java))
+                m.getAppWidgetIds(ComponentName(c, k)).forEach { render(c, m, it, spinning) }
+        }
+
+        fun anyPlaced(c: Context): Boolean {
+            val m = AppWidgetManager.getInstance(c)
+            return listOf(HubWidget::class.java, HubWidgetMid::class.java, HubWidgetRow::class.java).any { m.getAppWidgetIds(ComponentName(c, it)).isNotEmpty() }
+        }
+
+        /** 4x1: the next event plus small counters in one line */
+        private fun renderRow(c: Context, m: AppWidgetManager, id: Int, spinning: Boolean) {
+            val d = Hub.cached(c)
+            val rv = RemoteViews(c.packageName, R.layout.hub_widget_row)
+            val imm = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            fun web(code: Int, url: String) = PendingIntent.getActivity(c, code, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), imm)
+            val w = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
+            // next event
+            val sched = d.optJSONObject("sched"); val list = sched?.optJSONArray("list") ?: JSONArray()
+            val now = System.currentTimeMillis()
+            var next: JSONObject? = null
+            for (i in 0 until list.length()) { val e = list.getJSONObject(i); if (e.optBoolean("all_day") || e.optLong("end_ms") > now) { next = e; break } }
+            val lbl = sched?.optString("label") ?: ""
+            if (next != null) {
+                rv.setTextViewText(R.id.hubr_evwhen, (if (lbl == "מחר") "מחר · " else "") + (if (next.optBoolean("all_day")) "כל היום" else hm(next.optLong("start_ms"))))
+                rv.setTextViewText(R.id.hubr_evtitle, next.optString("title"))
+            } else {
+                rv.setTextViewText(R.id.hubr_evwhen, if (spinning) "מתעדכן…" else "הלו״ז")
+                rv.setTextViewText(R.id.hubr_evtitle, if (sched == null) "פתח את סדר יום" else "אין אירועים " + (if (lbl == "היום") "נוספים היום" else "מחר"))
+            }
+            rv.setOnClickPendingIntent(R.id.hubr_ev, PendingIntent.getActivity(c, 310, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), imm))
+            // counters
+            val warn = 0xFFD97706.toInt()
+            val t = d.optJSONObject("tasks"); val ov = t?.optInt("overdue") ?: 0
+            rv.setTextViewText(R.id.hubr_n_tasks, t?.optInt("today")?.toString() ?: "—")
+            if (ov > 0) rv.setTextColor(R.id.hubr_n_tasks, warn)
+            rv.setOnClickPendingIntent(R.id.hubr_tasks, PendingIntent.getActivity(c, 311, Intent(c, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra("openFilter", if (ov > 0) "overdue" else "today"), imm))
+            rv.setTextViewText(R.id.hubr_n_shop, d.optJSONObject("shop")?.optInt("count")?.toString() ?: "—")
+            rv.setOnClickPendingIntent(R.id.hubr_shop, web(312, Hub.APP_URL["shop"]!!))
+            val ch = d.optJSONObject("chores")?.optInt("pending")
+            rv.setTextViewText(R.id.hubr_n_chores, ch?.toString() ?: "—")
+            if ((ch ?: 0) > 0) rv.setTextColor(R.id.hubr_n_chores, warn)
+            rv.setOnClickPendingIntent(R.id.hubr_chores, web(313, Hub.APP_URL["chores"]!!))
+            val b = d.optJSONObject("budget")
+            rv.setTextViewText(R.id.hubr_n_budget, b?.let { val tot = it.optDouble("total"); if (tot > 0) (it.optDouble("spent") / tot * 100).roundToLong().toString() + "%" else money(it.optDouble("spent")) } ?: "—")
+            rv.setOnClickPendingIntent(R.id.hubr_budget, web(314, Hub.APP_URL["budget"]!!))
+            // narrow widget: keep the event, tasks and shopping
+            rv.setViewVisibility(R.id.hubr_budget, if (w >= 290) View.VISIBLE else View.GONE)
+            rv.setViewVisibility(R.id.hubr_chores, if (w >= 240 && Hub.downSignedIn(c)) View.VISIBLE else View.GONE)
+            rv.setOnClickPendingIntent(R.id.hubr_refresh, PendingIntent.getBroadcast(c, 315, Intent(c, HubWidget::class.java).setAction(ACTION_REFRESH), imm))
+            m.updateAppWidget(id, rv)
         }
 
         private fun render(c: Context, m: AppWidgetManager, id: Int, spinning: Boolean = false) {
+            val o0 = m.getAppWidgetOptions(id)
+            val h0 = o0.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0).takeIf { it > 0 } ?: o0.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 250)
+            if (h0 < 105) { renderRow(c, m, id, spinning); return }
             val d = Hub.cached(c)
             val rv = RemoteViews(c.packageName, R.layout.hub_widget)
             val imm = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -328,3 +386,6 @@ class HubWidget : AppWidgetProvider() {
         }
     }
 }
+
+class HubWidgetMid : HubWidget()
+class HubWidgetRow : HubWidget()
