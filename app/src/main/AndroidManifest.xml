@@ -23,6 +23,12 @@
         <package android:name="com.ilan.btmanager" />
         <package android:name="com.ilan.carlauncher" />
         <package android:name="com.ilan.timeout" />
+        <!-- to find the installed web apps (WebAPKs) of the home hub links, and the browsers -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />

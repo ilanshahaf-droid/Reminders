@@ -72,7 +72,7 @@ object Morning {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CH) == null)
             nm.createNotificationChannel(NotificationChannel(CH, "סיכום בוקר", NotificationManager.IMPORTANCE_DEFAULT))
-        val open = PendingIntent.getActivity(c, 4101, Intent(Intent.ACTION_VIEW, Uri.parse(Hub.HUB_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        val open = PendingIntent.getActivity(c, 4101, Hub.webIntent(c, Hub.HUB_URL),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val n = NotificationCompat.Builder(c, CH)

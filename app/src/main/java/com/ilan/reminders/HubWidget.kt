@@ -46,6 +46,34 @@ object Hub {
         "hetzi" to GH + "Hetzi-hetzi/", "kupa" to GH + "Ayala-save-money/"
     )
 
+    /**
+     * Opens one of Ilan's web apps in its installed app (a Chrome or Samsung Internet "installed app", i.e. a WebAPK)
+     * instead of a browser tab. Installed web apps register for their own address range, browsers for every address,
+     * so the app is whatever handles this address but not a generic one. No installed app -> the normal browser.
+     */
+    fun webIntent(c: Context, url: String): Intent {
+        val plain = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching {
+            val pm = c.packageManager
+            fun handlers(u: String) = pm.queryIntentActivities(
+                Intent(Intent.ACTION_VIEW, Uri.parse(u)).addCategory(Intent.CATEGORY_BROWSABLE),
+                android.content.pm.PackageManager.MATCH_ALL or android.content.pm.PackageManager.GET_RESOLVED_FILTER)
+            val browsers = handlers("https://example.com/").map { it.activityInfo.packageName }.toSet()
+            val apps = handlers(url).filter { it.activityInfo.packageName !in browsers && it.activityInfo.packageName != c.packageName }
+            // prefer the app whose address range is the longest match (e.g. My-Forms/consent/ over My-Forms/)
+            val best = apps.maxByOrNull { r ->
+                val f = r.filter
+                var len = 0
+                if (f != null) for (i in 0 until f.countDataPaths()) { val pp = f.getDataPath(i).path; if (Uri.parse(url).path?.startsWith(pp) == true) len = maxOf(len, pp.length) }
+                len
+            }
+            if (best != null) Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .setClassName(best.activityInfo.packageName, best.activityInfo.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            else plain
+        }.getOrDefault(plain)
+    }
+
     fun prefs(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE)
     fun downSignedIn(c: Context) = !prefs(c).getString("downRefresh", "").isNullOrBlank()
     fun cached(c: Context): JSONObject = runCatching { JSONObject(prefs(c).getString("data", "{}")!!) }.getOrDefault(JSONObject())
@@ -270,7 +298,7 @@ open class HubWidget : AppWidgetProvider() {
             val d = Hub.cached(c)
             val rv = RemoteViews(c.packageName, R.layout.hub_widget_row)
             val imm = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            fun web(code: Int, url: String) = PendingIntent.getActivity(c, code, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), imm)
+            fun web(code: Int, url: String) = PendingIntent.getActivity(c, code, Hub.webIntent(c, url), imm)
             val w = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 300)
             // next event
             val sched = d.optJSONObject("sched"); val list = sched?.optJSONArray("list") ?: JSONArray()
@@ -317,7 +345,7 @@ open class HubWidget : AppWidgetProvider() {
             val d = Hub.cached(c)
             val rv = RemoteViews(c.packageName, R.layout.hub_widget)
             val imm = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            fun web(code: Int, url: String) = PendingIntent.getActivity(c, code, Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), imm)
+            fun web(code: Int, url: String) = PendingIntent.getActivity(c, code, Hub.webIntent(c, url), imm)
             val openApp = PendingIntent.getActivity(c, 300, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), imm)
 
             // size: hide the events and the second row when the widget is small

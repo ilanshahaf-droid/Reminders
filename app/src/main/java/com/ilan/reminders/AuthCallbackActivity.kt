@@ -18,6 +18,12 @@ class AuthCallbackActivity : Activity() {
         if (intent?.data?.host == "open") {
             // com.ilan.reminders://open/app/<package>: the home hub opens one of Ilan's other apps through here
             val path = intent?.data?.path ?: ""
+            // com.ilan.reminders://open/web?u=<address>: open one of Ilan's web apps in its installed app
+            if (path == "/web") {
+                val u = intent?.data?.getQueryParameter("u") ?: ""
+                if (u.startsWith("https://ilanshahaf-droid.github.io/")) startActivity(Hub.webIntent(this, u))
+                finish(); return
+            }
             if (path.startsWith("/app/")) {
                 val pkg = path.removePrefix("/app/").trim('/')
                 val launch = if (pkg in Hub.MY_APPS) packageManager.getLaunchIntentForPackage(pkg) else null
