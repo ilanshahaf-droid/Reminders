@@ -366,16 +366,87 @@ object WidgetCfg {
         App("english", "מילון בדרך", R.drawable.hub_ic_lang, 0xFF0D9488.toInt(), GH + "English-learning/")
     )
     private fun p(c: Context) = c.getSharedPreferences("hub", Context.MODE_PRIVATE)
+
+    // ---------- work / home: a widget can show a different set during work hours ----------
+    /** day = Calendar.SUNDAY..SATURDAY, from/to = minutes after midnight */
+    data class Rule(val day: Int, val from: Int, val to: Int, val label: String)
+    val DEFAULT_RULES = listOf(
+        Rule(Calendar.MONDAY, 16 * 60, 19 * 60, "ק.ש.ר · מערך הפרחים"),
+        Rule(Calendar.WEDNESDAY, 9 * 60, 18 * 60, "מערך הפרחים"),
+        Rule(Calendar.THURSDAY, 9 * 60, 14 * 60, "מערך הכפרי"))
+    fun rules(c: Context): List<Rule> {
+        val v = p(c).getString("work_rules", null) ?: return DEFAULT_RULES
+        return v.split(";").mapNotNull { r -> r.split("|").takeIf { it.size == 4 }?.let {
+            Rule(it[0].toIntOrNull() ?: return@let null, it[1].toIntOrNull() ?: 0, it[2].toIntOrNull() ?: 0, it[3]) } }
+    }
+    fun saveRules(c: Context, l: List<Rule>) =
+        p(c).edit().putString("work_rules", l.joinToString(";") { "${it.day}|${it.from}|${it.to}|${it.label.replace("|", " ").replace(";", " ")}" }).apply()
+
+    fun ctxOn(c: Context, id: Int) = p(c).getBoolean("w${id}_ctx", false)
+    fun anyCtx(c: Context, ids: List<Int>) = ids.any { ctxOn(c, it) }
+
+    private fun mins(cal: Calendar) = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    fun activeRule(c: Context, now: Long = System.currentTimeMillis()): Rule? {
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        val d = cal.get(Calendar.DAY_OF_WEEK); val m = mins(cal)
+        return rules(c).firstOrNull { it.day == d && m >= it.from && m < it.to }
+    }
+    /** manual choice from the widget: "work" / "home" until the end of the day */
+    fun isWork(c: Context, now: Long = System.currentTimeMillis()): Boolean {
+        val until = p(c).getLong("ctx_manual_until", 0)
+        if (until > now) return p(c).getString("ctx_manual", "") == "work"
+        return activeRule(c, now) != null
+    }
+    fun toggleManual(c: Context) {
+        val work = !isWork(c)
+        val end = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0) }.timeInMillis
+        // back to what the schedule says = no manual choice needed
+        if (work == (activeRule(c) != null)) p(c).edit().remove("ctx_manual").remove("ctx_manual_until").apply()
+        else p(c).edit().putString("ctx_manual", if (work) "work" else "home").putLong("ctx_manual_until", end).apply()
+    }
+    fun manual(c: Context) = p(c).getLong("ctx_manual_until", 0) > System.currentTimeMillis()
+
+    /** next moment the work/home state can change (rule start/end, or midnight) */
+    fun nextBoundary(c: Context, now: Long = System.currentTimeMillis()): Long {
+        var best = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 5) }.timeInMillis
+        for (dd in 0..7) for (r in rules(c)) for (m in listOf(r.from, r.to)) {
+            val t = Calendar.getInstance().apply { timeInMillis = now; add(Calendar.DAY_OF_YEAR, dd)
+                set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 5); set(Calendar.MILLISECOND, 0) }
+            if (t.get(Calendar.DAY_OF_WEEK) != r.day) continue
+            val at = t.timeInMillis + m * 60_000L
+            if (at > now + 1000 && at < best) best = at
+        }
+        return best
+    }
+
+    private fun setKey(c: Context, id: Int, base: String) = if (ctxOn(c, id) && isWork(c)) "w${id}_w$base" else "w${id}_$base"
+    const val DEF_HOME_APPS = "contacts,messages,forms,memories,myapps"
+    const val DEF_WORK_APPS = "forms,consent,contacts,messages,timeout"
+    const val DEF_WORK_CARDS = "tasks"
+
     fun cards(c: Context, id: Int): List<Card> {
-        val v = p(c).getString("w${id}_cards", null) ?: return CARDS
-        return v.split(",").mapNotNull { k -> CARDS.firstOrNull { it.key == k } }
+        val k = setKey(c, id, "cards")
+        val v = p(c).getString(k, null) ?: (if (k.contains("_wcards")) DEF_WORK_CARDS else return CARDS)
+        return v.split(",").mapNotNull { key -> CARDS.firstOrNull { it.key == key } }
     }
     fun apps(c: Context, id: Int): List<App> {
-        val v = p(c).getString("w${id}_apps", null) ?: "contacts,messages,forms,memories,myapps"
-        return v.split(",").mapNotNull { k -> APPS.firstOrNull { it.key == k } }
+        val k = setKey(c, id, "apps")
+        val v = p(c).getString(k, null) ?: (if (k.contains("_wapps")) DEF_WORK_APPS else DEF_HOME_APPS)
+        return v.split(",").mapNotNull { key -> APPS.firstOrNull { it.key == key } }
+    }
+    /** for the settings screen: one of the two sets, regardless of the time */
+    fun setFor(c: Context, id: Int, work: Boolean): Pair<List<String>, List<String>> {
+        val pre = if (work) "w${id}_w" else "w${id}_"
+        val cs = p(c).getString(pre + "cards", null) ?: if (work) DEF_WORK_CARDS else CARDS.joinToString(",") { it.key }
+        val ap = p(c).getString(pre + "apps", null) ?: if (work) DEF_WORK_APPS else DEF_HOME_APPS
+        return cs.split(",").filter { it.isNotBlank() } to ap.split(",").filter { it.isNotBlank() }
     }
     fun save(c: Context, id: Int, cards: List<String>, apps: List<String>) =
         p(c).edit().putString("w${id}_cards", cards.joinToString(",")).putString("w${id}_apps", apps.joinToString(",")).apply()
+    fun saveAll(c: Context, id: Int, ctx: Boolean, home: Pair<List<String>, List<String>>, work: Pair<List<String>, List<String>>) =
+        p(c).edit().putBoolean("w${id}_ctx", ctx)
+            .putString("w${id}_cards", home.first.joinToString(",")).putString("w${id}_apps", home.second.joinToString(","))
+            .putString("w${id}_wcards", work.first.joinToString(",")).putString("w${id}_wapps", work.second.joinToString(",")).apply()
 
     /** open an app shortcut: the installed app, else its web app, else the downloads page */
     fun launch(c: Context, a: App): Intent {
@@ -396,6 +467,8 @@ open class HubWidget : AppWidgetProvider() {
 
     override fun onReceive(c: Context, intent: Intent) {
         super.onReceive(c, intent)
+        if (intent.action == ACTION_CTX_TOGGLE) { WidgetCfg.toggleManual(c); updateAll(c); return }
+        if (intent.action == ACTION_CTX_TICK) { updateAll(c); return }
         if (intent.action == ACTION_REFRESH) {
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch { try { updateAll(c, spinning = true); Hub.refresh(c) } finally { pending.finish() } }
@@ -404,6 +477,8 @@ open class HubWidget : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH = "com.ilan.reminders.HUB_REFRESH"
+        const val ACTION_CTX_TOGGLE = "com.ilan.reminders.HUB_CTX_TOGGLE"
+        const val ACTION_CTX_TICK = "com.ilan.reminders.HUB_CTX_TICK"
         private val nf = NumberFormat.getIntegerInstance(Locale("he", "IL"))
         private fun money(v: Double) = "₪" + nf.format(abs(v).roundToLong())
         private fun hm(ms: Long) = Calendar.getInstance().apply { timeInMillis = ms }.let { String.format(Locale.US, "%02d:%02d", it.get(Calendar.HOUR_OF_DAY), it.get(Calendar.MINUTE)) }
@@ -412,7 +487,24 @@ open class HubWidget : AppWidgetProvider() {
 
         fun updateAll(c: Context, spinning: Boolean = false) {
             val m = AppWidgetManager.getInstance(c)
-            for (k in KINDS) m.getAppWidgetIds(ComponentName(c, k)).forEach { render(c, m, it, spinning) }
+            val ids = KINDS.flatMap { k -> m.getAppWidgetIds(ComponentName(c, k)).toList() }
+            ids.forEach { render(c, m, it, spinning) }
+            scheduleTick(c, WidgetCfg.anyCtx(c, ids))
+        }
+
+        /** wakes the widgets when work hours start / end, so they switch by themselves */
+        private fun scheduleTick(c: Context, on: Boolean) {
+            val am = c.getSystemService(android.app.AlarmManager::class.java) ?: return
+            val pi = PendingIntent.getBroadcast(c, 309, Intent(c, HubWidget::class.java).setAction(ACTION_CTX_TICK), IMM)
+            if (!on) { am.cancel(pi); return }
+            runCatching { am.set(android.app.AlarmManager.RTC, WidgetCfg.nextBoundary(c), pi) }
+        }
+        private fun toggleIntent(c: Context) =
+            PendingIntent.getBroadcast(c, 310, Intent(c, HubWidget::class.java).setAction(ACTION_CTX_TOGGLE), IMM)
+        /** "💼 עבודה · " / "🏠 בית · " shown on widgets that switch by work hours */
+        private fun ctxTag(c: Context, id: Int): String {
+            if (!WidgetCfg.ctxOn(c, id)) return ""
+            return (if (WidgetCfg.isWork(c)) "💼 עבודה" else "🏠 בית") + (if (WidgetCfg.manual(c)) " (ידני)" else "") + " · "
         }
         fun update(c: Context, id: Int) = render(c, AppWidgetManager.getInstance(c), id)
         fun anyPlaced(c: Context): Boolean {
@@ -482,6 +574,10 @@ open class HubWidget : AppWidgetProvider() {
                 rv.setTextViewText(R.id.hubr_evtitle, if (sched == null) "פתח את סדר יום" else "אין אירועים " + (if (lbl == "היום") "נוספים היום" else "מחר"))
             }
             rv.setOnClickPendingIntent(R.id.hubr_ev, PendingIntent.getActivity(c, 10000 + id, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), IMM))
+            if (WidgetCfg.ctxOn(c, id)) {
+                rv.setTextViewText(R.id.hubr_evwhen, (if (WidgetCfg.isWork(c)) "💼 " else "🏠 ") + (next?.let { (if (lbl == "מחר") "מחר · " else "") + (if (it.optBoolean("all_day")) "כל היום" else hm(it.optLong("start_ms"))) } ?: "הלו״ז"))
+                rv.setOnClickPendingIntent(R.id.hubr_evwhen, toggleIntent(c))
+            }
             rv.setOnClickPendingIntent(R.id.hubr_home, PendingIntent.getActivity(c, 11000 + id, Hub.webIntent(c, Hub.HUB_URL), IMM))
             // slots: chosen cards first, then chosen apps; as many as the width allows
             val slots = listOf(
@@ -529,11 +625,14 @@ open class HubWidget : AppWidgetProvider() {
             // header
             val dateTxt = java.text.SimpleDateFormat("EEEE, d בMMMM", Locale("he", "IL")).format(Calendar.getInstance().time)
             val at = d.optLong("at", 0)
-            rv.setTextViewText(R.id.hub_sub, if (spinning) "$dateTxt · מתעדכן…" else if (at > 0) "$dateTxt · עודכן ${hm(at)}" else dateTxt)
+            val tag = ctxTag(c, id)
+            rv.setTextViewText(R.id.hub_sub, tag + if (spinning) "$dateTxt · מתעדכן…" else if (at > 0) "$dateTxt · עודכן ${hm(at)}" else dateTxt)
             val hubOpen = PendingIntent.getActivity(c, 14000 + id, Hub.webIntent(c, Hub.HUB_URL), IMM)
             rv.setOnClickPendingIntent(R.id.hub_header, hubOpen)
             rv.setOnClickPendingIntent(R.id.hub_home, hubOpen)
             rv.setOnClickPendingIntent(R.id.hub_cfg, cfgIntent(c, id))
+            // tap on "💼 עבודה / 🏠 בית" switches by hand until midnight
+            if (tag.isNotEmpty()) rv.setOnClickPendingIntent(R.id.hub_sub, toggleIntent(c))
             rv.setOnClickPendingIntent(R.id.hub_refresh, PendingIntent.getBroadcast(c, 302, Intent(c, HubWidget::class.java).setAction(ACTION_REFRESH), IMM))
 
             // events
