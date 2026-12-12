@@ -254,17 +254,32 @@ object Hub {
                 }
             }
             runCatching {
-                val r = http("GET", "$base/rest/v1/user_data?select=payload,owner_id&kind=eq.shopping_lists", key, tok, null)
+                // the same row and list Buy the way opens: the household's row if you're in one, else your own main list
+                val r = http("GET", "$base/rest/v1/user_data?select=payload,owner_id,household_id&kind=eq.shopping_lists", key, tok, null)
                 if (r.first in 200..299) {
                     val a = JSONArray(r.second); val me = jwtSub(tok)
-                    var row: JSONObject? = null
-                    for (i in 0 until a.length()) if (a.getJSONObject(i).optString("owner_id") == me) row = a.getJSONObject(i)
-                    if (row == null && a.length() > 0) row = a.getJSONObject(0)
+                    val rows = (0 until a.length()).map { a.getJSONObject(it) }
+                    val hid = runCatching {
+                        val h = http("GET", "$base/rest/v1/household_members?select=household_id&user_id=eq.$me", key, tok, null)
+                        if (h.first in 200..299) JSONArray(h.second).optJSONObject(0)?.optString("household_id")?.takeIf { it.isNotBlank() && it != "null" } else null
+                    }.getOrNull()
+                    fun noHh(x: JSONObject) = x.isNull("household_id") || x.optString("household_id").isBlank()
+                    val own = rows.filter { it.optString("owner_id") == me }
+                    val row = (if (hid != null) rows.firstOrNull { it.optString("household_id") == hid } else null)
+                        ?: own.firstOrNull { noHh(it) && it.optJSONObject("payload")?.has("main") == true }
+                        ?: own.firstOrNull { noHh(it) } ?: own.firstOrNull() ?: rows.firstOrNull()
                     val lists = row?.optJSONObject("payload") ?: JSONObject()
                     val main = lists.optJSONObject("main") ?: lists.keys().asSequence().firstOrNull()?.let { lists.optJSONObject(it) } ?: JSONObject()
-                    val items = main.optJSONArray("items") ?: JSONArray(); val bought = main.optJSONArray("bought") ?: JSONArray()
-                    val bs = (0 until bought.length()).map { bought.optString(it) }.toSet()
-                    out.put("shop", JSONObject().put("count", (0 until items.length()).count { items.optString(it) !in bs }))
+                    fun strs(k: String) = main.optJSONArray(k)?.let { j -> (0 until j.length()).map { j.optString(it) } } ?: emptyList()
+                    val items = strs("items"); val bought = strs("bought").toSet(); val inList = items.toSet()
+                    val open = items.filter { it !in bought }
+                    // Buy the way's "current round" (its list card shows bought/total of it)
+                    val round = LinkedHashSet<String>()
+                    val closed = main.optBoolean("roundClosed", false)
+                    if (!main.has("round") || (open.isNotEmpty() && closed)) round.addAll(open)
+                    else { round.addAll(strs("round").filter { it in inList }); round.addAll(open) }
+                    val done = round.count { it in bought }
+                    out.put("shop", JSONObject().put("count", open.size).put("total", if (open.isEmpty()) 0 else round.size).put("done", if (open.isEmpty()) 0 else done))
                 }
             }
         }
@@ -427,7 +442,10 @@ open class HubWidget : AppWidgetProvider() {
                         else CardVal(money(s), "הוצאות החודש", null, web(k))
                     }
                 }
-                "shop" -> CardVal(x?.optInt("count")?.toString() ?: "—", "חסרים בקניות", null, web(k))
+                "shop" -> if (x == null) CardVal("—", "קניות", null, web(k)) else {
+                    val n = x.optInt("count"); val tot = if (x.has("total")) x.optInt("total") else n
+                    CardVal("\u2066" + x.optInt("done") + "/" + tot + "\u2069", if (n > 0) "נשארו $n לקנות" else "הכול נקנה", null, web(k))
+                }
                 "chores" -> {
                     if (!Hub.downSignedIn(c)) CardVal("—", "צריך להתחבר", warn, PendingIntent.getActivity(c, rc, Intent(Intent.ACTION_VIEW, Uri.parse(Hub.downLoginUrl(c))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), IMM))
                     else { val p = x?.optInt("pending") ?: 0; CardVal(x?.let { p.toString() } ?: "—", if (p > 0) "מטלות לאישור" else "מטלות · הכול אושר", if (p > 0) warn else null, web(k)) }
