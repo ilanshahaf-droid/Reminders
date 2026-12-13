@@ -405,6 +405,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
     var tick by remember { mutableStateOf(0) }
     val files = remember(tick) { Docs.list(ctx) }
     var editing by remember { mutableStateOf<File?>(null) }
+    var autoPdf by remember { mutableStateOf(false) }
     var creating by remember { mutableStateOf(false) }
     var template by remember { mutableStateOf("") }
     var viewing by remember { mutableStateOf<File?>(null) }
@@ -600,7 +601,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
         } else if (viewing != null) {
             PdfViewerScreen(viewing!!, dark, onClose = { viewing = null; tick++ })
         } else if (editing != null || creating) {
-            DocEditorScreen(editing, dark, template, onClose = { editing = null; creating = false; template = ""; tick++ })
+            DocEditorScreen(editing, dark, template, autoPdf = autoPdf, onClose = { editing = null; creating = false; template = ""; autoPdf = false; tick++ })
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
                 TabSwitch("docs", onReminders = onReminders, onNotes = onNotes, onDocs = {}, hPad = 8.dp, onDiary = onDiary)
@@ -686,6 +687,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                                 })
                                 if (isPdf) DropdownMenuItem(text = { Text("🔤 זיהוי טקסט (OCR)") }, onClick = { menuFor = null; ocrRun(f) })
                                 if (isPdf && Ocr.text(ctx, f) != null) DropdownMenuItem(text = { Text("📝 הטקסט שזוהה") }, onClick = { menuFor = null; ocrShow = f })
+                                if (Docs.ext(f) == "docx") DropdownMenuItem(text = { Text("📄 שמור כ-PDF") }, onClick = { menuFor = null; autoPdf = true; editing = f })
                                 if (isPdf) DropdownMenuItem(text = { Text("ארגן עמודים") }, onClick = { menuFor = null; organizing = f })
                                 DropdownMenuItem(text = { Text("פתח באפליקציה אחרת") }, onClick = { menuFor = null; Docs.openExternal(ctx, f) })
                                 DropdownMenuItem(text = { Text("שתף") }, onClick = { menuFor = null; Docs.share(ctx, f) })
@@ -1037,7 +1039,7 @@ fun FullscreenExit(fs: androidx.compose.runtime.MutableState<Boolean>) {
 }
 
 @Composable
-fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", onClose: () -> Unit) {
+fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: Boolean = false, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val fs = rememberFullscreen()
@@ -1081,6 +1083,22 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", onClose: 
             web.value?.evaluateJavascript("NE.insert(${org.json.JSONObject.quote(text + " ")})", null)
     }
     val initial = remember { file?.let { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) } ?: "" }
+
+    fun exportPdf(thenClose: Boolean) {
+        val w = web.value ?: return
+        val n = Docs.clean(title.ifBlank { "מסמך" })
+        val out = Docs.unique(ctx, n, "pdf")
+        android.print.PdfPrinter().print(w.createPrintDocumentAdapter(n), out) { ok ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                Toast.makeText(ctx, if (ok) "נוצר PDF: ${out.nameWithoutExtension} (בלשונית מסמכים)" else "ההמרה נכשלה", Toast.LENGTH_LONG).show()
+                if (!ok) out.delete()
+                if (thenClose) onClose()
+            }
+        }
+    }
+    LaunchedEffect(loaded) {
+        if (autoPdf && loaded) { delay(1200); web.value?.evaluateJavascript("NE.view('page')", null); delay(800); exportPdf(true) }
+    }
 
     fun titleChanged() = cur != null && title.isNotBlank() && Docs.clean(title) != cur!!.nameWithoutExtension
 
@@ -1202,19 +1220,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", onClose: 
                             cur?.let { Docs.share(ctx, it) }
                         }
                     })
-                    DropdownMenuItem(text = { Text("📄 שמור כ-PDF (בלשונית מסמכים)") }, onClick = {
-                        moreMenu = false
-                        web.value?.let { w ->
-                            val n = Docs.clean(title.ifBlank { "מסמך" })
-                            val out = Docs.unique(ctx, n, "pdf")
-                            android.print.PdfPrinter().print(w.createPrintDocumentAdapter(n), out) { ok ->
-                                android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                    Toast.makeText(ctx, if (ok) "נוצר PDF: ${out.nameWithoutExtension} (בלשונית מסמכים)" else "ההמרה נכשלה", Toast.LENGTH_LONG).show()
-                                    if (!ok) out.delete()
-                                }
-                            }
-                        }
-                    })
+                    DropdownMenuItem(text = { Text("📄 שמור כ-PDF (בלשונית מסמכים)") }, onClick = { moreMenu = false; exportPdf(false) })
                     DropdownMenuItem(text = { Text("🖨 הדפסה") }, onClick = {
                         moreMenu = false
                         web.value?.let {
