@@ -71,7 +71,9 @@ function redraw(p) {
     }
     if (a === sel && p === selPage) {
       const b = bbox(a, W, H) || strokeBox(a);
-      if (b) { ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 2; ctx.strokeRect(b[0] * W - 4, b[1] * H - 4, (b[2] - b[0]) * W + 8, (b[3] - b[1]) * H + 8); ctx.restore(); }
+      if (b) { ctx.save(); ctx.setLineDash([6, 4]); ctx.strokeStyle = '#4f46e5'; ctx.lineWidth = 2; ctx.strokeRect(b[0] * W - 4, b[1] * H - 4, (b[2] - b[0]) * W + 8, (b[3] - b[1]) * H + 8);
+        ctx.setLineDash([]); ctx.fillStyle = '#4f46e5'; ctx.beginPath(); ctx.arc(b[2] * W + 4, b[3] * H + 4, 13 * k, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.beginPath(); const hx = b[2] * W + 4, hy = b[3] * H + 4, d = 5 * k; ctx.moveTo(hx - d, hy - d); ctx.lineTo(hx + d, hy + d); ctx.moveTo(hx + d, hy + d); ctx.lineTo(hx + d - 4 * k, hy + d); ctx.moveTo(hx + d, hy + d); ctx.lineTo(hx + d, hy + d - 4 * k); ctx.moveTo(hx - d, hy - d); ctx.lineTo(hx - d + 4 * k, hy - d); ctx.moveTo(hx - d, hy - d); ctx.lineTo(hx - d, hy - d + 4 * k); ctx.stroke(); ctx.restore(); }
     }
   });
 }
@@ -109,6 +111,23 @@ function segDist(px, py, ax, ay, bx, by) {
 }
 function hitTop(p, u, v) { for (let i = p.anns.length - 1; i >= 0; i--) if (hit(p, p.anns[i], u, v)) return i; return -1; }
 
+
+/* resize the selected annotation (scale factor k, anchored at its top-left corner) */
+function scaleAnn(a, k, ax, ay) {
+  const n = Object.assign({}, a);
+  if (a.t === 'img') { n.w = a.w * k; n.h = a.h * k; }
+  else if (a.t === 'text') n.s = a.s * k;
+  else if (a.pts) n.pts = a.pts.map(q => [ax + (q[0] - ax) * k, ay + (q[1] - ay) * k]);
+  return n;
+}
+function scaleSel(k) {
+  if (!sel || !selPage) return; const p = selPage, i = p.anns.indexOf(sel); if (i < 0) return;
+  snapshot(); const b = bbox(sel, p.cssW, p.cssH) || strokeBox(sel);
+  const n = scaleAnn(sel, k, b[0], b[1]);
+  if (n.t === 'img') { const cx = sel.u + sel.w / 2, cy = sel.v + sel.h * p.cssW / p.cssH / 2; n.u = cx - n.w / 2; n.v = cy - n.h * p.cssW / p.cssH / 2; }
+  p.anns[i] = n; sel = n; redraw(p); markDirty(true);
+}
+
 /* ---------- pointer interaction ---------- */
 let sel = null, selPage = null, drag = null;
 function setSel(p, a) { const old = selPage; sel = a; selPage = p; if (old && old !== p) redraw(old); if (p) redraw(p); }
@@ -136,6 +155,13 @@ function attach(p) {
     } else if (tool === 'sig') {
       placeSig(p, u, v);
     } else if (tool === 'move') {
+      if (sel && selPage === p) {
+        const bb = bbox(sel, p.cssW, p.cssH) || strokeBox(sel);
+        if (bb && Math.hypot(u * p.cssW - (bb[2] * p.cssW + 4), v * p.cssH - (bb[3] * p.cssH + 4)) <= 30) {
+          drag = { p, kind: 'resize', orig: sel, i: p.anns.indexOf(sel), ax: bb[0], ay: bb[1], d0: Math.max(10, Math.hypot((bb[2] - bb[0]) * p.cssW, (bb[3] - bb[1]) * p.cssH)), moved: false, x0: bb[0] * p.cssW, y0: bb[1] * p.cssH };
+          return;
+        }
+      }
       const i = hitTop(p, u, v);
       if (i >= 0) { setSel(p, p.anns[i]); drag = { p, kind: 'move', i, last: [u, v], moved: false }; }
       else setSel(null, null);
@@ -146,6 +172,12 @@ function attach(p) {
     const [u, v] = pos(e);
     if (drag.kind === 'draw') { p.cur.pts.push([u, v]); redraw(p); }
     else if (drag.kind === 'erase') eraseAt(p, u, v);
+    else if (drag.kind === 'resize') {
+      if (!drag.moved) { snapshot(); drag.moved = true; }
+      const d = Math.hypot(u * p.cssW - drag.x0, v * p.cssH - drag.y0), k = Math.max(0.15, Math.min(8, d / (drag.d0 * 1.0)));
+      const o = drag.orig, n = scaleAnn(o, k, drag.ax, drag.ay);
+      p.anns[drag.i] = n; sel = n; redraw(p);
+    }
     else if (drag.kind === 'move') {
       if (!drag.moved) { snapshot(); drag.moved = true; }
       const du = u - drag.last[0], dv = v - drag.last[1]; drag.last = [u, v];
@@ -159,7 +191,7 @@ function attach(p) {
     const d = drag; drag = null;
     if (d.kind === 'draw' && d.p.cur) {
       snapshot(); d.p.anns.push(d.p.cur); d.p.cur = null; redraw(d.p); markDirty(true);
-    } else if (d.kind === 'move' && d.moved) markDirty(true);
+    } else if ((d.kind === 'move' || d.kind === 'resize') && d.moved) { markDirty(true); if (d.kind === 'resize') { const q = d.p.anns[d.i]; if (q) sel = q; } }
   };
   ov.addEventListener('pointerup', up); ov.addEventListener('pointercancel', up);
 }
@@ -396,6 +428,7 @@ function setTool(t) {
   document.querySelectorAll('#bar [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('pages').classList.toggle('active', t !== 'scroll');
   if (t !== 'move') setSel(null, null);
+  document.body.classList.toggle('mv', t === 'move');
   renderTray();
   if (t === 'sig') { if (!sigData && !pendingImg) openSig(); else if (!pendingImg) toast2('הקש על הדף במקום החתימה'); }
   if (t === 'date') toast2('הקש במקום התאריך על הדף');
@@ -417,6 +450,7 @@ function renderTray() {
     mk('sz', '🏷 חותמת', () => openStamp());
     if (sigs.length) mk('sz', '🗑', () => { sigs.shift(); saveSigs(); renderTray(); toast2('החתימה הנוכחית נמחקה'); });
   } else if (tool === 'move' && sel) {
+    mk('sz', '➖ הקטן', () => scaleSel(0.87)); mk('sz', '➕ הגדל', () => scaleSel(1.15));
     mk('sz', '🗑 מחק', () => { if (!sel) return; snapshot(); const p = selPage; p.anns.splice(p.anns.indexOf(sel), 1); setSel(null, null); redraw(p); markDirty(true); renderTray(); });
   }
 }
@@ -585,7 +619,7 @@ function openFill(id) {
   else if (f.kind === 'select') body.innerHTML = '<select id="fsIn"><option value="">—</option>' + f.options.map(o => '<option ' + (o === f.value ? 'selected' : '') + '>' + e(o) + '</option>').join('') + '</select>';
   else if (f.kind === 'check') body.innerHTML = '<label class="chk"><input type="checkbox" id="fsIn" ' + (f.value ? 'checked' : '') + '> מסומן</label>';
   else if (f.kind === 'radio') body.innerHTML = '<div class="opts">' + f.options.map((o, k) => '<label><input type="radio" name="fsR" value="' + k + '" ' + (f.value === o.value ? 'checked' : '') + '> ' + e(o.label || o.value) + '</label>').join('') + '</div>';
-  else body.innerHTML = '<div class="sigprev">' + (f.value ? '<img src="' + f.value + '">' : '<span class="muted">עוד לא נחתם</span>') + '</div><div class="chips"><button type="button" data-sig="mine">✍️ החתימה שלי</button><button type="button" data-sig="draw">🖊️ חתימה ביד</button>' + (f.value ? '<button type="button" data-sig="clear">ניקוי</button>' : '') + '</div>';
+  else body.innerHTML = '<div class="sigprev">' + (f.value ? '<img src="' + f.value + '">' : '<span class="muted">עוד לא נחתם</span>') + '</div><div class="chips"><button type="button" data-sig="mine">✍️ החתימה שלי</button><button type="button" data-sig="draw">🖊️ חתימה ביד</button>' + (f.value ? '<button type="button" data-sig="adjust">↔ הזז / שנה גודל</button><button type="button" data-sig="clear">ניקוי</button>' : '') + '</div>';
   $('fsPrev').disabled = i === 0; $('fsNext').textContent = i === list.length - 1 ? 'סיום' : 'הבא';
   const inp = $('fsIn'); if (inp && f.kind === 'text') setTimeout(() => inp.focus(), 80);
   const reveal = () => { const el = document.querySelector('.fld[data-x]') || null; const t = document.querySelector('.fld.cur'); if (t) t.scrollIntoView({ block: 'center', inline: 'nearest' }); };
@@ -616,6 +650,14 @@ function bindFill() {
     const c = e.target.closest('[data-chip]'); if (c) { $('fsIn').value = c.dataset.chip; commitFill(); return; }
     const s = e.target.closest('[data-sig]'); if (!s) return;
     if (s.dataset.sig === 'mine') { if (!sigData) { toast2('אין חתימה שמורה – צייר חתימה'); sigTarget = f; openSig(); return; } setFieldValue(f, sigData).then(() => openFill(f.id)); }
+    else if (s.dataset.sig === 'adjust') {
+      let pg = null, an = null; pages.forEach(p => p.anns.forEach(a => { if (a.fid === f.id) { pg = p; an = a; } }));
+      if (!an) { toast2('אין חתימה על הדף'); return; }
+      commitFill(); curField = null; $('fsheet').classList.add('hide'); drawBoxes();
+      setTool('move'); setSel(pg, an); renderTray();
+      toast2('גרור להזזה · הנקודה בפינה לשינוי גודל · או ➕/➖');
+      setTimeout(() => { pg.el.scrollIntoView({ block: 'nearest' }); }, 50);
+    }
     else if (s.dataset.sig === 'clear') setFieldValue(f, '').then(() => openFill(f.id));
     else if (s.dataset.sig === 'draw') { sigTarget = f; $('fsheet').classList.add('hide'); openSig(); }
   });
