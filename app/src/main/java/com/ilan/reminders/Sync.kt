@@ -263,6 +263,16 @@ object Sync {
         rows.put(JSONObject().put("key", "__ds").put("title", "").put("start_ms", 4102444800000L).put("end_ms", 4102444800000L).put("all_day", false).put("color", 0)
             .put("location", JSONObject().put("t", if (DS.evText != 0) String.format("#%06x", DS.evText and 0xFFFFFF) else "").put("d", String.format("#%06x", DS.today and 0xFFFFFF)).put("b", String.format("#%06x", DS.bar and 0xFFFFFF))
                 .put("c", JSONObject().also { o -> cals.forEach { k -> o.put(k.name, String.format("#%06x", k.color and 0xFFFFFF)) } }).toString()).put("cal", "").put("rep", false).put("docs", "").put("travel_min", 0))
+        // voice-message transcripts (latest 40 finished ones) travel as one hidden row for the web viewer
+        runCatching {
+            Transcripts.load(c)
+            val arr = JSONArray()
+            Transcripts.items.filter { it.status == "done" && it.text.isNotBlank() }.sortedByDescending { it.createdAt }.take(40).forEach { t ->
+                arr.put(JSONObject().put("id", t.id).put("n", t.name).put("s", t.source).put("at", t.createdAt).put("d", t.durationMs).put("txt", t.text.take(30000)))
+            }
+            rows.put(JSONObject().put("key", "__tr").put("title", "").put("start_ms", 4102444800000L).put("end_ms", 4102444800000L).put("all_day", false).put("color", 0)
+                .put("location", arr.toString()).put("cal", "").put("rep", false).put("docs", "").put("travel_min", 0))
+        }
         val hash = rows.toString().hashCode().toString() + ":" + today.toEpochDay()
         if (p.getString("diaryHash", "") == hash) return null
         val chk = http("GET", "$base/rest/v1/rem_events?select=key&start_ms=gte.$from", h, null)
@@ -285,7 +295,7 @@ object Sync {
             if (r.first !in 200..299) return "יומן: ${r.first} ${r.second.take(100)}"
             i += 300
         }
-        val keep = evs.map { "${it.id}:${it.begin}" }.toHashSet().also { it.add("__ds") }
+        val keep = evs.map { "${it.id}:${it.begin}" }.toHashSet().also { it.add("__ds"); it.add("__tr") }
         old.filter { it !in keep }.chunked(40).forEach { ch ->
             val list = ch.joinToString(",") { "\"" + it + "\"" }
             val r = http("DELETE", "$base/rest/v1/rem_events?key=in.(" + q(list) + ")", h, null)
