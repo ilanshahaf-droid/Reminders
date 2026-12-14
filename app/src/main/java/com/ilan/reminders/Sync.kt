@@ -296,13 +296,35 @@ object Sync {
             i += 300
         }
         val keep = evs.map { "${it.id}:${it.begin}" }.toHashSet().also { it.add("__ds"); it.add("__tr") }
-        old.filter { it !in keep }.chunked(40).forEach { ch ->
+        old.filter { it !in keep && !it.startsWith("__up_") }.chunked(40).forEach { ch ->
             val list = ch.joinToString(",") { "\"" + it + "\"" }
             val r = http("DELETE", "$base/rest/v1/rem_events?key=in.(" + q(list) + ")", h, null)
             if (r.first !in 200..299) return "יומן: ${r.first} ${r.second.take(100)}"
         }
         http("DELETE", "$base/rest/v1/rem_events?start_ms=lt.$from", h, null)
         p.edit().putString("diaryHash", hash).apply()
+        return null
+    }
+
+    /** Voice files uploaded from the web page (hidden rows key=__up_*, audio as base64 in docs): queue them for transcription, then remove the row. */
+    private fun syncUploads(c: Context, base: String, h: Map<String, String>): String? {
+        val r = http("GET", "$base/rest/v1/rem_events?select=key,title,docs&key=like.__up_*&limit=5", h, null)
+        if (r.first !in 200..299) return null
+        val arr = JSONArray(r.second); if (arr.length() == 0) return null
+        var added = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val bytes = runCatching { android.util.Base64.decode(o.optString("docs"), android.util.Base64.DEFAULT) }.getOrNull() ?: continue
+            if (bytes.isNotEmpty()) {
+                val ext = o.optString("title").substringAfterLast('.', "m4a").filter { it.isLetterOrDigit() }.take(5).ifEmpty { "m4a" }
+                val f = java.io.File(c.cacheDir, "web_${System.currentTimeMillis()}_$i.$ext")
+                f.writeBytes(bytes)
+                if (Transcripts.add(c, android.net.Uri.fromFile(f), "אתר") != null) added++
+                f.delete()
+            }
+            http("DELETE", "$base/rest/v1/rem_events?key=eq." + q(o.getString("key")), h, null)
+        }
+        if (added > 0) Transcripts.kick(c)
         return null
     }
 
@@ -499,7 +521,8 @@ object Sync {
             val notesMsg = try { syncNotes(c, base, h) } catch (e: Exception) { "פתקים: " + (e.message ?: e.javaClass.simpleName) }
             val docsMsg = try { syncDocs(c, base, h) } catch (e: Exception) { "מסמכים: " + (e.message ?: e.javaClass.simpleName) }
             val diaryMsg = try { syncDiary(c, base, h) } catch (e: Exception) { "יומן: " + (e.message ?: e.javaClass.simpleName) }
-            val warn = listOfNotNull(notesMsg, docsMsg, diaryMsg).joinToString(" · ")
+            val upMsg = try { syncUploads(c, base, h) } catch (e: Exception) { "העלאות: " + (e.message ?: e.javaClass.simpleName) }
+            val warn = listOfNotNull(notesMsg, docsMsg, diaryMsg, upMsg).joinToString(" · ")
             "✅ סונכרן ב-" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + (if (warn.isNotEmpty()) " · ⚠ $warn" else "")
         } catch (e: Exception) {
             "❌ " + (e.message ?: e.javaClass.simpleName)
