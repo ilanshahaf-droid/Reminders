@@ -30,10 +30,10 @@ private val Dark = darkColorScheme(
     primary = Color(0xFF9EA0FF), onPrimary = Color(0xFF14143A),
     primaryContainer = Color(0xFF2A2C6B), onPrimaryContainer = Color(0xFFE0E1FF),
     secondaryContainer = Color(0xFF262A38), onSecondaryContainer = Color(0xFFD7DAEC),
-    background = Color(0xFF0E1015), onBackground = Color(0xFFE8EAF2),
-    surface = Color(0xFF1A1D26), onSurface = Color(0xFFE8EAF2),
-    surfaceVariant = Color(0xFF232733), onSurfaceVariant = Color(0xFF9AA0B8),
-    outline = Color(0xFF3A3F52), error = Color(0xFFFF6B6B)
+    background = Color(0xFF12131C), onBackground = Color(0xFFE8EAF2),
+    surface = Color(0xFF1E1F2B), onSurface = Color(0xFFE8EAF2),
+    surfaceVariant = Color(0xFF262838), onSurfaceVariant = Color(0xFFA2A7C0),
+    outline = Color(0xFF3A3D52), error = Color(0xFFFF6B6B)
 )
 
 private val Type = Typography(
@@ -80,7 +80,7 @@ fun appDark(): Boolean = when (ThemePrefs.mode) { "light" -> false; "dark" -> tr
 
 @Composable
 fun appBackground(): Brush =
-    if (appDark()) Brush.verticalGradient(listOf(Color(0xFF0E1015), Color(0xFF15142A)))
+    if (appDark()) Brush.verticalGradient(listOf(Color(0xFF12131C), Color(0xFF1A1930)))
     else Brush.verticalGradient(listOf(Color(0xFFF8F8FD), Color(0xFFEBE9FA)))
 
 @Composable

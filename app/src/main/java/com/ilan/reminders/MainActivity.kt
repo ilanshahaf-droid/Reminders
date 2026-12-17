@@ -605,11 +605,14 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                             }
                         } else for ((k, list) in groups) {
                             if (k != 6) item(key = "h$k") {
-                                Text(
-                                    BUCKETS[k], Modifier.padding(horizontal = 28.dp).padding(top = 16.dp, bottom = 6.dp),
-                                    fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                                    color = if (k == 0) cs.error else cs.onSurface
-                                )
+                                val hc = if (k == 0) cs.error else if (k == 1) cs.primary else cs.onSurfaceVariant
+                                Row(Modifier.padding(horizontal = 28.dp).padding(top = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        BUCKETS[k] + " · " + list.size, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = hc
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Box(Modifier.weight(1f).height(1.dp).background(hc.copy(alpha = 0.30f)))
+                                }
                             }
                             items(list.sortedWith(compareByDescending<Task> { it.important }.thenBy { it.triggerAt }), key = { it.id }) { t ->
                                 TaskCard(
@@ -834,7 +837,8 @@ private fun TaskCard(
     Surface(
         shape = shape,
         color = if (selected) cs.primaryContainer else cs.surface,
-        shadowElevation = 1.dp,
+        shadowElevation = 3.dp,
+        border = androidx.compose.foundation.BorderStroke(0.6.dp, cs.outline.copy(alpha = 0.35f)),
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp).fillMaxWidth()
             .clip(shape).combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {

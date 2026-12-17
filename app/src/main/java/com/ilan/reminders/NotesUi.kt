@@ -73,9 +73,9 @@ fun Home() {
     if ((PendingOpen.file != null || PendingOpen.template != null || PendingOpen.scanBlobs != null) && screen != "docs") screen = "docs"
     Box(Modifier.fillMaxSize()) {
         Root(onOpenNotes = { screen = "notes" }, onOpenDocs = { screen = "docs" }, onOpenDiary = { screen = "diary" })
-        if (screen == "notes") NotesHost(onReminders = { screen = "tasks" }, onDocs = { screen = "docs" }, onDiary = { screen = "diary" })
-        if (screen == "docs") DocsHost(onReminders = { screen = "tasks" }, onNotes = { screen = "notes" }, onDiary = { screen = "diary" })
-        if (screen == "diary") DiaryHost(onReminders = { screen = "tasks" }, onNotes = { screen = "notes" }, onDocs = { screen = "docs" }, onTask = { PendingOpen.task = it; screen = "tasks" })
+        androidx.compose.animation.AnimatedVisibility(screen == "notes", enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) { NotesHost(onReminders = { screen = "tasks" }, onDocs = { screen = "docs" }, onDiary = { screen = "diary" }) }
+        androidx.compose.animation.AnimatedVisibility(screen == "docs", enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) { DocsHost(onReminders = { screen = "tasks" }, onNotes = { screen = "notes" }, onDiary = { screen = "diary" }) }
+        androidx.compose.animation.AnimatedVisibility(screen == "diary", enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))) { DiaryHost(onReminders = { screen = "tasks" }, onNotes = { screen = "notes" }, onDocs = { screen = "docs" }, onTask = { PendingOpen.task = it; screen = "tasks" }) }
         if (TodayView.open) TodayScreen(
             onTask = { PendingOpen.task = it; screen = "tasks" },
             onNote = { PendingOpen.noteId = it.id; screen = "notes" },
