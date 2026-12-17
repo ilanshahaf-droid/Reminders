@@ -604,7 +604,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
             DocEditorScreen(editing, dark, template, autoPdf = autoPdf, onClose = { editing = null; creating = false; template = ""; autoPdf = false; tick++ })
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-                TabSwitch("docs", onReminders = onReminders, onNotes = onNotes, onDocs = {}, hPad = 8.dp, onDiary = onDiary)
+                TabSwitch("docs", onReminders = onReminders, onNotes = onNotes, onDocs = {}, hPad = 6.dp, onDiary = onDiary)
                 Column(Modifier.padding(top = 12.dp, bottom = 8.dp)) {
                     Text("מסמכים", style = MaterialTheme.typography.headlineLarge)
                     Text(

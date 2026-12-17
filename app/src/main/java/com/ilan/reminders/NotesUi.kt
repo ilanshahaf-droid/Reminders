@@ -94,23 +94,23 @@ fun Home() {
 }
 
 @Composable
-fun TabSwitch(current: String, onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -> Unit, hPad: Dp = 10.dp, onDiary: () -> Unit = {}) {
+fun TabSwitch(current: String, onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -> Unit, hPad: Dp = 6.dp, onDiary: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     val cur = androidx.compose.ui.platform.LocalDensity.current
     // the top tab bar keeps its size regardless of the text-size setting
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(cur.density, cur.fontScale / ThemePrefs.scale)) {
     // segmented control: one rounded track, the selected tab is a filled, raised pill
     Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = hPad, vertical = 6.dp),
-        shape = RoundedCornerShape(26.dp), color = cs.primary.copy(alpha = 0.10f), shadowElevation = 0.dp
+        modifier = Modifier.fillMaxWidth().padding(start = hPad, end = hPad, top = 8.dp, bottom = 8.dp),
+        shape = RoundedCornerShape(28.dp), color = cs.primary.copy(alpha = 0.10f), shadowElevation = 0.dp
     ) {
-        Row(Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(Triple("tasks", "⏰", "תזכורות"), Triple("notes", "📝", "פתקים"), Triple("docs", "📄", "מסמכים"), Triple("diary", "📅", "יומן")).forEach { (key, icon, label) ->
                 val sel = current == key
                 Surface(
                     onClick = { if (!sel) when (key) { "notes" -> onNotes(); "docs" -> onDocs(); "diary" -> onDiary(); else -> onReminders() } },
-                    modifier = Modifier.weight(1f).height(42.dp),
-                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = if (sel) cs.primary else Color.Transparent,
                     shadowElevation = if (sel) 4.dp else 0.dp
                 ) {
@@ -118,7 +118,7 @@ fun TabSwitch(current: String, onReminders: () -> Unit, onNotes: () -> Unit, onD
                         Text(icon, fontSize = 17.sp)
                         Spacer(Modifier.width(3.dp))
                         Text(
-                            label, style = MaterialTheme.typography.labelLarge, fontSize = 16.sp, maxLines = 1, softWrap = false,
+                            label, style = MaterialTheme.typography.labelLarge, fontSize = 15.sp, maxLines = 1, softWrap = false,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
                             color = if (sel) cs.onPrimary else cs.onSurfaceVariant
                         )
@@ -294,7 +294,7 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                         }) { Text("🗑", fontSize = 20.sp) }
                                     }
                                 }
-                                TabSwitch("notes", onReminders = onReminders, onNotes = {}, onDocs = onDocs, hPad = 8.dp, onDiary = onDiary)
+                                TabSwitch("notes", onReminders = onReminders, onNotes = {}, onDocs = onDocs, hPad = 6.dp, onDiary = onDiary)
                                 Row(Modifier.padding(start = 0.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("פתקים", style = MaterialTheme.typography.headlineLarge)
