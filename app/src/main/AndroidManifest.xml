@@ -173,6 +173,7 @@
             </intent-filter>
         </activity>
         <receiver android:name=".MorningReceiver" android:exported="false" />
+        <receiver android:name=".OfferActionReceiver" android:exported="false" />
         <receiver android:name=".HubWidgetRow" android:exported="true" android:label="מסך בית · שורה">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

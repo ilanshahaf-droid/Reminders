@@ -81,7 +81,7 @@ private val MON_SHORT = listOf("ינו׳", "פבר׳", "מרץ", "אפר׳", "מ
 private val HE_MON_SHORT = listOf("ינו׳", "פבר׳", "מרץ", "אפר׳", "מאי", "יוני", "יולי", "אוג׳", "ספט׳", "אוק׳", "נוב׳", "דצמ׳")
 private fun wkStart(d: LocalDate): LocalDate = d.minusDays((d.dayOfWeek.value % 7).toLong())
 private fun hm(t: LocalTime) = "%02d:%02d".format(t.hour, t.minute)
-private fun evColor(e: Ev) = Color((if (e.color == 0) 0xFF4A7391.toInt() else e.color) or 0xFF000000.toInt())
+private fun evColor(e: Ev) = if (Offers.isHold(e.title)) Color(0xFF7E57C2) else Color((if (e.color == 0) 0xFF4A7391.toInt() else e.color) or 0xFF000000.toInt())
 private fun dayEvs(all: List<Ev>, d: LocalDate, z: ZoneId) = all.filter { it.on(d, z) }.sortedWith(compareBy({ !it.allDay }, { it.begin }))
 private fun dayIdx(d: LocalDate) = d.dayOfWeek.value % 7
 
@@ -227,6 +227,13 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
     var dayDlg by remember { mutableStateOf<LocalDate?>(null) }
     var dayEvSel by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     LaunchedEffect(tick) { withContext(Dispatchers.IO) { runCatching { EventNotify.run(ctx) }; runCatching { EventAtt.purge(ctx) } } }
+    // meeting offers: held times waiting for an answer
+    var offersOpen by remember { mutableStateOf<String?>(null) }      // non-null = the offers list is shown ("" or the offer to highlight)
+    var offerNew by remember { mutableStateOf<LocalDate?>(null) }
+    var openOffers by remember { mutableStateOf<List<Offer>>(emptyList()) }
+    LaunchedEffect(tick) { openOffers = withContext(Dispatchers.IO) { runCatching { Offers.checkExpired(ctx) }; Offers.load(ctx) } }
+    val pendOffers = PendingOpen.offers
+    LaunchedEffect(pendOffers) { if (pendOffers != null) { offersOpen = pendOffers; PendingOpen.offers = null } }
     var menuNav by remember { mutableStateOf(false) }
     var menuMore by remember { mutableStateOf(false) }
     val cals = remember(tick) { CalRepo.calendars(ctx) }
@@ -287,8 +294,9 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
         PendingOpen.evId = null
     }
     val onDay: (LocalDate) -> Unit = { d -> dayEvSel = null; dayDlg = d }
-    val onCellEv: (Ev, LocalDate) -> Unit = { e, d -> dayEvSel = e.id to e.begin; dayDlg = d }
-    val onEvent: (Ev) -> Unit = { e -> if (e.id < 0 && !GoogleCal.isGoogle(e)) remTask = taskList.firstOrNull { it.id == -e.id } else editing = EditTarget(e, e.days(zone).first, null) }
+    fun holdOf(e: Ev): String? = if (Offers.isHold(e.title)) openOffers.firstOrNull { o -> o.slots.any { it.evId == e.id } }?.id ?: "" else null
+    val onCellEv: (Ev, LocalDate) -> Unit = { e, d -> val h = holdOf(e); if (h != null) offersOpen = h else { dayEvSel = e.id to e.begin; dayDlg = d } }
+    val onEvent: (Ev) -> Unit = { e -> val h = holdOf(e); if (h != null) offersOpen = h else if (e.id < 0 && !GoogleCal.isGoogle(e)) remTask = taskList.firstOrNull { it.id == -e.id } else editing = EditTarget(e, e.days(zone).first, null) }
     val onNew: (LocalDate, LocalTime?) -> Unit = { d, t -> editing = EditTarget(null, d, t) }
     var weekCell by remember { mutableStateOf(prefs.getString("weekCell", "chart") ?: "chart") }
     var showWeekCell by remember { mutableStateOf(false) }
@@ -334,6 +342,7 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                             DropdownMenuItem({ Text("📝 פתקים") }, { menuNav = false; onNotes() })
                             DropdownMenuItem({ Text("📄 מסמכים") }, { menuNav = false; onDocs() })
                             DropdownMenuItem({ Text("🔎 חיפוש בכל האפליקציה") }, { menuNav = false; GlobalSearch.open = true })
+                            DropdownMenuItem({ Text("⏳ הצעות פגישה" + if (openOffers.isNotEmpty()) " (${openOffers.size})" else "") }, { menuNav = false; offersOpen = "" })
                             HorizontalDivider()
                             DropdownMenuItem({ Text("⚙ הגדרות") }, { menuNav = false; showSettings = true })
                         }
@@ -364,6 +373,8 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                     Box {
                         IconButton({ menuMore = true }, Modifier.size(44.dp)) { Icon(Icons.Default.MoreVert, "עוד", tint = Color.White) }
                         DropdownMenu(menuMore, { menuMore = false }) {
+                            DropdownMenuItem({ Text("⏳ הצעת פגישה בוואטסאפ…") }, { menuMore = false; offerNew = date })
+                            DropdownMenuItem({ Text("הצעות פתוחות" + if (openOffers.isNotEmpty()) " (${openOffers.size})" else "") }, { menuMore = false; offersOpen = "" })
                             DropdownMenuItem({ Text("מעבר לתאריך…") }, {
                                 menuMore = false
                                 DatePickerDialog(ctx, { _, y, m, d -> dayNum = LocalDate.of(y, m + 1, d).toEpochDay() }, date.year, date.monthValue - 1, date.dayOfMonth).show()
@@ -373,6 +384,14 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                             DropdownMenuItem({ Text("אבחון היום הנוכחי") }, { menuMore = false; showDiag = true })
                         }
                     }
+                }
+            }
+            if (openOffers.isNotEmpty()) {
+                val exp = openOffers.count { it.expired() }
+                Row(Modifier.fillMaxWidth().background(Color(0xFFEDE7F6)).clickable { offersOpen = "" }.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("⏳ ${if (openOffers.size == 1) "הצעה אחת ממתינה" else "${openOffers.size} הצעות ממתינות"} לאישור" + if (exp > 0) " · $exp פג תוקף" else "",
+                        fontSize = 14.sp, color = if (exp > 0) Color(0xFFD84315) else Color(0xFF5E35B1), fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                    Text("פתיחה ›", fontSize = 13.sp, color = Color(0xFF5E35B1))
                 }
             }
             // ---- pager: day | week | month ----
@@ -417,6 +436,8 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
             onDefault = { defCal = it; prefs.edit().putLong("diaryDef", it).apply() },
             onChanged = { editing = null; tick++ }
         )
+        offersOpen?.let { f -> OffersScreen(f.ifBlank { null }, cals, onNew = { offersOpen = null; offerNew = date }, onClose = { offersOpen = null }, onChanged = { tick++ }) }
+        offerNew?.let { d -> OfferEditor(cals, visible, defCal, d, onClose = { offerNew = null }, onDone = { offerNew = null; tick++ }) }
         if (showImport) ScheduleImportDialog(cals, defCal, date, onClose = { showImport = false }, onDone = { showImport = false; tick++ })
         if (showDiag) {
             val fmt = { ms: Long -> Instant.ofEpochMilli(ms).atZone(zone).let { "%02d/%02d %02d:%02d".format(it.dayOfMonth, it.monthValue, it.hour, it.minute) } }
@@ -1049,7 +1070,7 @@ private fun DayView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate,
                             val col = evColor(s.e)
                             Box(
                                 Modifier.absoluteOffset(x = labelW + 2.dp + w * s.col, y = hourH * (s.a / 60f)).size(w - 2.dp, h - 1.dp)
-                                    .clip(RoundedCornerShape(5.dp)).background(col.copy(alpha = 0.92f)).border(1.dp, Color.Black.copy(alpha = 0.25f), RoundedCornerShape(5.dp))
+                                    .clip(RoundedCornerShape(5.dp)).background(col.copy(alpha = if (Offers.isHold(s.e.title)) 0.55f else 0.92f)).border(1.dp, Color.Black.copy(alpha = 0.25f), RoundedCornerShape(5.dp))
                                     .clickable { onEvent(s.e) }.padding(horizontal = 5.dp, vertical = 2.dp)
                             ) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {

@@ -67,6 +67,7 @@ fun Home() {
     if ((PendingShare.text != null || PendingOpen.newNote) && screen != "notes") screen = "notes"
     if (PendingOpen.evId != null && screen != "diary") screen = "diary"
     if (PendingOpen.evText != null && screen != "diary") screen = "diary"
+    if (PendingOpen.offers != null && screen != "diary") screen = "diary"
     if (PendingOpen.noteId != null && screen != "notes") screen = "notes"
     if (PendingOpen.task != null && screen != "tasks") screen = "tasks"
     if (PendingOpen.taskFilter != null && screen != "tasks") screen = "tasks"

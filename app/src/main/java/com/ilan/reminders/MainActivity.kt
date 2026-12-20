@@ -121,6 +121,7 @@ private fun takeTranscript(c: Context, i: Intent) {
 
 /** A Word / PDF file opened from another app ("Open with" or Share). */
 private fun takeEvent(c: Context, i: Intent) {
+    i.getStringExtra("openOffers")?.let { i.removeExtra("openOffers"); PendingOpen.offers = it }
     i.getStringExtra("openFilter")?.let { f ->
         i.removeExtra("openFilter")
         PendingOpen.taskFilter = if (f == "overdue") OVERDUE else TODAY
@@ -152,6 +153,7 @@ object PendingOpen {
     var evText by mutableStateOf<String?>(null)     // transcribed voice message -> new diary event
     var scanBlobs by mutableStateOf<List<ByteArray>?>(null)   // images shared from the gallery -> straight into the scan editor
     var taskFilter by mutableStateOf<Long?>(null)   // home hub / widget: open the reminder list on "today" or "overdue"
+    var offers by mutableStateOf<String?>(null)     // expired-offer notification: open the meeting offers list ("" = no highlight)
 }
 
 private fun takeShare(ctx: Context, i: Intent?) {
