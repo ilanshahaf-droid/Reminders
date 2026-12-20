@@ -299,6 +299,7 @@ object CalRepo {
         } else {
             c.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, existing.id), v, null, null)
             id = existing.id
+            if (!recurring) syncIdOf(c, id)?.let { GoogleCal.mirror(c, it, s.title, newBegin, newEnd, s.allDay, s.location, s.desc) }
         }
         c.contentResolver.delete(CalendarContract.Reminders.CONTENT_URI, "${CalendarContract.Reminders.EVENT_ID}=?", arrayOf(id.toString()))
         s.reminders.distinct().forEach { m ->
@@ -327,9 +328,19 @@ object CalRepo {
     }
 
     /** scope for a recurring event: 0 = whole series, 1 = only this occurrence, 2 = this and the following ones */
+    /** Google's id of a synced event (null for local ones) */
+    private fun syncIdOf(c: Context, id: Long): String? = runCatching {
+        c.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), arrayOf(CalendarContract.Events._SYNC_ID), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
     fun delete(c: Context, id: Long, instanceBegin: Long = 0L, scope: Int = 0): Boolean = runCatching {
         val f = if (scope != 0) load(c, id) else null
-        val whole = { c.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null) > 0 }
+        val whole = {
+            val sid = syncIdOf(c, id)
+            val ok = c.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null) > 0
+            if (ok && sid != null) GoogleCal.mirror(c, sid, null, 0, 0, false, "", "")
+            ok
+        }
         if (f == null || f.rrule.isEmpty()) return@runCatching whole()
         if (scope == 1) {
             val cv = ContentValues()

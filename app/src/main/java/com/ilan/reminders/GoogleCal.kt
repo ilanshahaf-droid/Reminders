@@ -108,6 +108,38 @@ object GoogleCal {
         cacheAt = 0
     }
 
+
+    /** apply an edit (title != null) or a deletion (title == null) of a synced event in Google right away; the phone's own sync can lag for a long time and Google keeps showing the old copy */
+    fun mirror(ctx: Context, syncId: String, title: String?, begin: Long, end: Long, allDay: Boolean, loc: String, desc: String) {
+        val app = ctx.applicationContext
+        Thread { runCatching {
+            val t = token(app) ?: return@runCatching
+            val g = mapOf("Authorization" to "Bearer $t")
+            val cl = call("GET", "$API/users/me/calendarList?minAccessRole=writer", g)
+            if (cl.first != 200) return@runCatching
+            val cals = JSONObject(cl.second).optJSONArray("items") ?: return@runCatching
+            val zone = java.time.ZoneId.systemDefault()
+            val fmt = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
+            for (i in 0 until cals.length()) {
+                val url = "$API/calendars/${URLEncoder.encode(cals.getJSONObject(i).getString("id"), "UTF-8")}/events/${URLEncoder.encode(syncId, "UTF-8")}"
+                val r = if (title == null) call("DELETE", "$url?sendUpdates=none", g) else {
+                    val b = JSONObject().put("summary", title).put("location", loc).put("description", desc)
+                    if (allDay) {
+                        val d1 = java.time.Instant.ofEpochMilli(begin).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                        val d2 = java.time.Instant.ofEpochMilli(end).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                        b.put("start", JSONObject().put("date", d1.toString())).put("end", JSONObject().put("date", d2.toString()))
+                    } else {
+                        b.put("start", JSONObject().put("dateTime", java.time.Instant.ofEpochMilli(begin).atZone(zone).format(fmt)).put("timeZone", zone.id))
+                        b.put("end", JSONObject().put("dateTime", java.time.Instant.ofEpochMilli(end).atZone(zone).format(fmt)).put("timeZone", zone.id))
+                    }
+                    call("PATCH", "$url?sendUpdates=none", g + ("Content-Type" to "application/json"), b.toString())
+                }
+                if (r.first in 200..299) break
+            }
+            cacheAt = 0
+        } }.start()
+    }
+
     private fun call(method: String, url: String, headers: Map<String, String>, body: String? = null): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
