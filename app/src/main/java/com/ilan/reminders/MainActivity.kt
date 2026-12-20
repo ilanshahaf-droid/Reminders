@@ -117,6 +117,43 @@ private fun takeTranscript(c: Context, i: Intent) {
             triggerAt = v.at?.toInstant()?.toEpochMilli() ?: base.triggerAt)
     }
     i.getStringExtra("trEvent")?.let { i.removeExtra("trEvent"); PendingOpen.evText = it }
+    takeGallery(c, i)
+}
+
+private fun uriExtra(i: Intent, key: String): Uri? =
+    if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(key, Uri::class.java) else @Suppress("DEPRECATION") i.getParcelableExtra(key)
+
+/** From גלריה+: a screenshot → new diary event (text read on the phone), photos → new reminder with them as a PDF */
+private fun takeGallery(c: Context, i: Intent) {
+    val app = c.applicationContext
+    val main = android.os.Handler(android.os.Looper.getMainLooper())
+    uriExtra(i, "evImage")?.let { u ->
+        i.removeExtra("evImage")
+        android.widget.Toast.makeText(app, "קורא את הטקסט מהתמונה…", android.widget.Toast.LENGTH_SHORT).show()
+        Thread {
+            val text = GalleryLink.ocr(app, u)
+            main.post {
+                if (text.isBlank()) android.widget.Toast.makeText(app, "לא נמצא טקסט בתמונה — אפשר למלא ידנית", android.widget.Toast.LENGTH_LONG).show()
+                PendingOpen.evDesc = text.ifBlank { null }
+                PendingOpen.evText = GalleryLink.bestSnippet(text)
+            }
+        }.start()
+    }
+    val imgs: List<Uri> = (if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra("taskImages", Uri::class.java)
+        else @Suppress("DEPRECATION") i.getParcelableArrayListExtra<Uri>("taskImages")).orEmpty()
+    if (imgs.isNotEmpty()) {
+        i.removeExtra("taskImages")
+        val title = i.getStringExtra("taskTitle").orEmpty().ifBlank { "תמונה מהגלריה" }
+        i.removeExtra("taskTitle")
+        Thread {
+            val f = GalleryLink.imagesToPdf(app, imgs, title)
+            val base = newTask(app)
+            main.post {
+                PendingOpen.task = base.copy(title = title, docs = if (f != null) DocLinks.encode(listOf(DocLink("doc", f.name))) else "")
+                if (f == null) android.widget.Toast.makeText(app, "לא הצלחתי לצרף את התמונות", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }.start()
+    }
 }
 
 /** A Word / PDF file opened from another app ("Open with" or Share). */
@@ -154,6 +191,7 @@ object PendingOpen {
     var scanBlobs by mutableStateOf<List<ByteArray>?>(null)   // images shared from the gallery -> straight into the scan editor
     var taskFilter by mutableStateOf<Long?>(null)   // home hub / widget: open the reminder list on "today" or "overdue"
     var offers by mutableStateOf<String?>(null)     // expired-offer notification: open the meeting offers list ("" = no highlight)
+    var evDesc by mutableStateOf<String?>(null)     // full text read from a screenshot (גלריה+) → description of the new event
 }
 
 private fun takeShare(ctx: Context, i: Intent?) {

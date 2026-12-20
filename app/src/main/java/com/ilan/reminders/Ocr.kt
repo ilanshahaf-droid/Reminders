@@ -18,6 +18,8 @@ object Ocr {
 
     fun forget(c: Context, f: File) { sidecar(c, f).delete() }
 
+    fun dataPath(c: Context): String = ensureData(c)
+
     private fun ensureData(c: Context): String {
         val root = File(c.filesDir, "tess"); val td = File(root, "tessdata").apply { mkdirs() }
         for (l in listOf("heb", "eng")) {

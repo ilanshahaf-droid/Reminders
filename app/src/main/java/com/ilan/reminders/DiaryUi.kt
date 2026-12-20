@@ -314,11 +314,12 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
     LaunchedEffect(trText) {
         if (trText == null) return@LaunchedEffect
         PendingOpen.evText = null
-        if (trText.isEmpty()) { editing = EditTarget(null, LocalDate.now(zone), null, null, ""); return@LaunchedEffect }
+        val fullDesc = PendingOpen.evDesc; PendingOpen.evDesc = null
+        if (trText.isEmpty()) { editing = EditTarget(null, LocalDate.now(zone), null, null, "", fullDesc ?: ""); return@LaunchedEffect }
         val ds = DS.defStart(ctx)
         val v = VoiceParse.parse(trText, java.time.ZonedDateTime.now(), if (ds >= 0) LocalTime.of(ds / 60, ds % 60) else LocalTime.of(9, 0))
         val at = v.at?.withZoneSameInstant(zone)
-        editing = EditTarget(null, at?.toLocalDate() ?: LocalDate.now(zone), at?.toLocalTime(), null, Transcripts.shortTitle(v.title.ifBlank { trText }), trText)
+        editing = EditTarget(null, at?.toLocalDate() ?: LocalDate.now(zone), at?.toLocalTime(), null, Transcripts.shortTitle(v.title.ifBlank { trText }), fullDesc ?: trText)
     }
     val startVoice = {
         runCatching {
@@ -494,6 +495,12 @@ private fun DayDialog(
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${DAY_FULL[dayIdx(date)].replace("יום ", "יום ")}, ${date.dayOfMonth} ב${HE_MONTHS[date.monthValue - 1]} ${date.year}", Modifier.weight(1f), fontSize = 20.sp, color = INK)
+                        val hasGallery = remember { GalleryLink.installed(ctx) }
+                        if (hasGallery) TextButton({
+                            val s = date.atStartOfDay(zone).toInstant().toEpochMilli()
+                            GalleryLink.openRange(ctx, s, date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+                                "${date.dayOfMonth} ב${HE_MONTHS[date.monthValue - 1]} ${date.year}")
+                        }) { Text("🖼️", fontSize = 20.sp) }
                         TextButton(onOpenDay) { Text("תצוגת יום", color = BAR) }
                     }
                     HorizontalDivider()
@@ -543,6 +550,13 @@ private fun DayDialog(
                                             TextButton({ delAsk = e }) { Text("🗑", fontSize = 24.sp) }
                                             TextButton({ onCopy(e) }) { Text("📋", fontSize = 24.sp) }
                                             TextButton({ share(e) }) { Text("📤", fontSize = 24.sp) }
+                                            if (remember { GalleryLink.installed(ctx) }) TextButton({
+                                                // photos from the event (all-day: its whole days)
+                                                val (a, b) = e.days(zone)
+                                                val s = if (e.allDay) a.atStartOfDay(zone).toInstant().toEpochMilli() else e.begin - 30 * 60000L
+                                                val en = if (e.allDay) b.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() else e.end + 30 * 60000L
+                                                GalleryLink.openRange(ctx, s, en, e.title)
+                                            }) { Text("🖼️", fontSize = 24.sp) }
                                         }
                                         TextButton({ onEdit(e) }) { Text(if (isRem) "פתח בתזכורות" else "✏️", fontSize = if (isRem) 16.sp else 24.sp) }
                                         }
