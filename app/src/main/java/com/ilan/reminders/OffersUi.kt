@@ -53,6 +53,13 @@ private val DAY_FULL_O = listOf("ראשון", "שני", "שלישי", "רביע�
 private fun ms(d: LocalDate, t: LocalTime) = d.atTime(t).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 private fun hhmm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 
+private val TITLES = setOf("ד\"ר", "ד״ר", "דר", "דר'", "dr", "dr.", "הרב", "רב", "מר", "גב'", "גב׳", "גברת", "פרופ'", "פרופ׳", "פרופסור", "עו\"ד", "עו״ד")
+/** "נעמה כהן - יועצת" -> "נעמה"; skips a leading title such as ד"ר */
+fun firstName(full: String): String {
+    val words = full.trim().split(Regex("""[\s\-–,()]+""")).filter { w -> w.any { it.isLetter() } }
+    return words.firstOrNull { it.lowercase() !in TITLES } ?: full.trim()
+}
+
 /** full-screen form: choose times, who, how long the hold lasts, then send the WhatsApp message and hold the times */
 @Composable
 fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: LocalDate, onClose: () -> Unit, onDone: () -> Unit) {
@@ -113,7 +120,7 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
         val uri = r.data?.data ?: return@rememberLauncherForActivityResult
         runCatching {
             ctx.contentResolver.query(uri, arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use { q ->
-                if (q.moveToFirst()) { name = q.getString(0).orEmpty(); phone = q.getString(1).orEmpty() }
+                if (q.moveToFirst()) { name = firstName(q.getString(0).orEmpty()); phone = q.getString(1).orEmpty() }
             }
         }
     }
