@@ -70,6 +70,7 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
     val writable = remember(cals) { cals.filter { it.writable && it.id in visible }.ifEmpty { cals.filter { it.writable } } }
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var mtitle by remember { mutableStateOf("") }
     var calId by remember {
         val saved = Offers.cal(ctx)
         mutableStateOf((writable.firstOrNull { it.id == saved } ?: writable.firstOrNull { it.id == defCal } ?: writable.firstOrNull { it.account.contains("@") } ?: writable.firstOrNull())?.id ?: -1L)
@@ -142,6 +143,8 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                 OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("טלפון לוואטסאפ (רשות)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     supportingText = { Text("בלי מספר: וואטסאפ ייפתח ותבחר/י צ'אט בעצמך", fontSize = 12.sp) })
+                OutlinedTextField(mtitle, { mtitle = it }, Modifier.fillMaxWidth(), label = { Text("כותרת הפגישה (רשות)") }, singleLine = true,
+                    supportingText = { Text("תופיע בשעות החסומות וכשם הפגישה אחרי האישור", fontSize = 12.sp) })
                 // ---- calendar + length ----
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) {
@@ -252,7 +255,7 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                         busy = true
                         scope.launch {
                             Offers.setCal(ctx, calId); Offers.setDur(ctx, dur)
-                            val id = withContext(Dispatchers.IO) { Offers.create(ctx, name.ifBlank { "ללא שם" }, phone, calId, chosen.toList(), expiry) }
+                            val id = withContext(Dispatchers.IO) { Offers.create(ctx, name.ifBlank { "ללא שם" }, phone, calId, chosen.toList(), expiry, mtitle) }
                             busy = false
                             if (id == null) { Toast.makeText(ctx, "לא הצלחתי לחסום את השעות ביומן", Toast.LENGTH_LONG).show(); return@launch }
                             Offers.sendWhatsApp(ctx, phone, msg)
@@ -344,7 +347,7 @@ fun OffersScreen(focus: String?, cals: List<Cal>, onNew: () -> Unit, onClose: ()
         }
     }
     confirmAsk?.let { (o, s) ->
-        var title by remember(o.id, s.evId) { mutableStateOf(Offers.eventTitle(ctx, o.name)) }
+        var title by remember(o.id, s.evId) { mutableStateOf(o.title.ifBlank { Offers.eventTitle(ctx, o.name) }) }
         AlertDialog(
             onDismissRequest = { confirmAsk = null },
             title = { Text("✅ אישור מועד") },

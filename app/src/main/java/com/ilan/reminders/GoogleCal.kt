@@ -74,6 +74,40 @@ object GoogleCal {
         }.getOrElse { lastError = it.message.orEmpty(); false }
     }
 
+
+    /** offer holds ("[offer:ID|…]" in the description) in Google: keep+rename the confirmed one, delete the others (or only the one starting at [onlyBegin]) */
+    fun settleOffer(ctx: Context, offerId: String, keepBegin: Long?, onlyBegin: Long?, title: String, desc: String) {
+        val t = token(ctx) ?: return
+        val g = mapOf("Authorization" to "Bearer $t")
+        val api = "https://www.googleapis.com/calendar/v3"
+        val cl = call("GET", "$api/users/me/calendarList?minAccessRole=writer", g)
+        if (cl.first != 200) return
+        val cals = JSONObject(cl.second).optJSONArray("items") ?: return
+        val lo = java.time.Instant.ofEpochMilli(System.currentTimeMillis() - 2 * 86_400_000L).toString()
+        val hi = java.time.Instant.ofEpochMilli(System.currentTimeMillis() + 400 * 86_400_000L).toString()
+        for (i in 0 until cals.length()) {
+            val cid = URLEncoder.encode(cals.getJSONObject(i).getString("id"), "UTF-8")
+            val er = call("GET", "$api/calendars/$cid/events?singleEvents=true&maxResults=250&q=${URLEncoder.encode(offerId, "UTF-8")}&timeMin=${URLEncoder.encode(lo, "UTF-8")}&timeMax=${URLEncoder.encode(hi, "UTF-8")}", g)
+            if (er.first != 200) continue
+            val items = JSONObject(er.second).optJSONArray("items") ?: continue
+            for (k in 0 until items.length()) {
+                val e = items.getJSONObject(k)
+                if (!e.optString("description").contains("[offer:$offerId|")) continue
+                val begin = runCatching { java.time.OffsetDateTime.parse(e.getJSONObject("start").getString("dateTime")).toInstant().toEpochMilli() }.getOrDefault(0L)
+                val url = "$api/calendars/$cid/events/${URLEncoder.encode(e.getString("id"), "UTF-8")}"
+                val keep = keepBegin != null && kotlin.math.abs(begin - keepBegin) < 60_000L
+                when {
+                    keepBegin != null && keep -> call("PATCH", url, g + ("Content-Type" to "application/json"),
+                        JSONObject().put("summary", title).put("description", desc).put("transparency", "opaque").toString())
+                    keepBegin != null -> call("DELETE", "$url?sendUpdates=none", g)
+                    onlyBegin != null -> if (kotlin.math.abs(begin - onlyBegin) < 60_000L) call("DELETE", "$url?sendUpdates=none", g)
+                    else -> call("DELETE", "$url?sendUpdates=none", g)
+                }
+            }
+        }
+        cacheAt = 0
+    }
+
     private fun call(method: String, url: String, headers: Map<String, String>, body: String? = null): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
         try {

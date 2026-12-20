@@ -30,13 +30,13 @@ import java.util.concurrent.TimeUnit
  * (a marker line in the description), so the holds sync to every device and to the web through Google Calendar.
  */
 data class OfferSlot(val evId: Long, val begin: Long, val end: Long)
-data class Offer(val id: String, val name: String, val phone: String, val expiry: Long, val calId: Long, val slots: List<OfferSlot>) {
+data class Offer(val id: String, val name: String, val phone: String, val expiry: Long, val calId: Long, val slots: List<OfferSlot>, val title: String = "") {
     fun expired(now: Long = System.currentTimeMillis()) = expiry in 1..now
 }
 
 object Offers {
     const val PREFIX = "⏳ בהמתנה – "
-    private val RX = Regex("""\[offer:([A-Za-z0-9]+)\|([^|\]]*)\|([^|\]]*)\|(\d+)]""")
+    private val RX = Regex("""\[offer:([A-Za-z0-9]+)\|([^|\]]*)\|([^|\]]*)\|(\d+)(?:\|([^|\]]*))?]""")
     private const val CH = "offers"
     private const val DESC_HEAD = "הצעת פגישה שנשלחה בוואטסאפ – ממתינה לאישור (סדר יום)"
 
@@ -95,11 +95,11 @@ object Offers {
             while (q.moveToNext()) {
                 val m = RX.find(q.getString(4).orEmpty()) ?: continue
                 val id = m.groupValues[1]
-                if (slots[id] == null) rows.add(Triple(id, q.getLong(1), arrayOf(m.groupValues[2], m.groupValues[3], m.groupValues[4])))
+                if (slots[id] == null) rows.add(Triple(id, q.getLong(1), arrayOf(m.groupValues[2], m.groupValues[3], m.groupValues[4], m.groupValues[5])))
                 slots.getOrPut(id) { ArrayList() }.add(OfferSlot(q.getLong(0), q.getLong(2), q.getLong(3)))
             }
         }
-        rows.map { (id, cal, a) -> Offer(id, a[0], a[1], a[2].toLongOrNull() ?: 0L, cal, slots[id].orEmpty()) }
+        rows.map { (id, cal, a) -> Offer(id, a[0], a[1], a[2].toLongOrNull() ?: 0L, cal, slots[id].orEmpty(), a[3]) }
             .sortedBy { it.slots.minOf { s -> s.begin } }
     }.getOrDefault(emptyList())
 
@@ -115,18 +115,18 @@ object Offers {
     }
 
     // ---------------- writing ----------------
-    private fun desc(id: String, name: String, phone: String, expiry: Long) =
-        "$DESC_HEAD\n" + (if (expiry > 0) "בתוקף עד ${expiryText(expiry)}\n" else "") + "[offer:$id|${clean(name)}|${clean(phone)}|$expiry]"
+    private fun desc(id: String, name: String, phone: String, expiry: Long, title: String = "") =
+        "$DESC_HEAD\n" + (if (expiry > 0) "בתוקף עד ${expiryText(expiry)}\n" else "") + "[offer:$id|${clean(name)}|${clean(phone)}|$expiry" + (if (title.isNotBlank()) "|" + clean(title) else "") + "]"
 
     /** creates the holds; returns the offer id, or null when nothing could be written */
-    fun create(c: Context, name: String, phone: String, calId: Long, slots: List<Pair<Long, Long>>, expiry: Long): String? {
+    fun create(c: Context, name: String, phone: String, calId: Long, slots: List<Pair<Long, Long>>, expiry: Long, title: String = ""): String? {
         val id = UUID.randomUUID().toString().replace("-", "").take(10)
         var made = 0
         slots.sortedBy { it.first }.forEach { (b, e) ->
             val v = ContentValues()
             v.put(CalendarContract.Events.CALENDAR_ID, calId)
-            v.put(CalendarContract.Events.TITLE, PREFIX + name.trim())
-            v.put(CalendarContract.Events.DESCRIPTION, desc(id, name, phone, expiry))
+            v.put(CalendarContract.Events.TITLE, PREFIX + name.trim() + (if (title.isNotBlank()) " · " + title.trim() else ""))
+            v.put(CalendarContract.Events.DESCRIPTION, desc(id, name, phone, expiry, title))
             v.put(CalendarContract.Events.DTSTART, b)
             v.put(CalendarContract.Events.DTEND, e)
             v.put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
@@ -163,11 +163,18 @@ object Offers {
         }
         o.slots.filter { it.evId != slot.evId }.forEach { del(c, it.evId) }
         done(c, o.id)
+        googleSettle(c, o.id, keepBegin = slot.begin, title = v.getAsString(CalendarContract.Events.TITLE), desc = v.getAsString(CalendarContract.Events.DESCRIPTION).orEmpty())
         return true
     }
 
-    fun release(c: Context, o: Offer) { o.slots.forEach { del(c, it.evId) }; done(c, o.id) }
-    fun releaseSlot(c: Context, o: Offer, s: OfferSlot) { del(c, s.evId); if (o.slots.size <= 1) done(c, o.id) }
+    fun release(c: Context, o: Offer) { o.slots.forEach { del(c, it.evId) }; done(c, o.id); googleSettle(c, o.id) }
+    fun releaseSlot(c: Context, o: Offer, s: OfferSlot) { del(c, s.evId); if (o.slots.size <= 1) done(c, o.id); googleSettle(c, o.id, onlyBegin = s.begin) }
+
+    /** the phone's calendar sync can take long to reach Google, which keeps showing the old holds: apply the same change in Google directly */
+    private fun googleSettle(c: Context, id: String, keepBegin: Long? = null, onlyBegin: Long? = null, title: String = "", desc: String = "") {
+        val app = c.applicationContext
+        Thread { runCatching { GoogleCal.settleOffer(app, id, keepBegin, onlyBegin, title, desc) } }.start()
+    }
 
     /** moves the expiry [hours] from now (or from the old expiry if that is still ahead) */
     fun extend(c: Context, o: Offer, hours: Int) {
@@ -175,7 +182,7 @@ object Offers {
         val ex = base + hours * 3_600_000L
         o.slots.forEach { s ->
             runCatching {
-                val v = ContentValues(); v.put(CalendarContract.Events.DESCRIPTION, desc(o.id, o.name, o.phone, ex))
+                val v = ContentValues(); v.put(CalendarContract.Events.DESCRIPTION, desc(o.id, o.name, o.phone, ex, o.title))
                 c.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, s.evId), v, null, null)
             }
         }
