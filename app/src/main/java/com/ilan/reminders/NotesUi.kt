@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
@@ -241,21 +242,29 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                     ) {
                         item(span = StaggeredGridItemSpan.FullLine, key = "head") {
                             Column {
-                                if (selMode || selected.isNotEmpty()) Surface(
-                                    shape = RoundedCornerShape(20.dp), color = cs.surface, shadowElevation = 4.dp,
-                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)
-                                ) {
-                                    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        TextButton({ clearSel() }) { Text("✕", fontSize = 20.sp, color = cs.onSurface) }
-                                        Text("${selected.size} נבחרו", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                        TextButton({ selected = notes.map { it.id }.toSet() }) { Text("הכל") }
-                                        TextButton({
+                                if (selMode || selected.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)) {
+                                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton({ clearSel() }) { Text("ביטול") }
+                                        Text("נבחרו ${selected.size}", Modifier.weight(1f), fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                                        TextButton({ selected = notes.map { it.id }.toSet() }) { Text("בחירת הכל") }
+                                    }
+                                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)) {
+                                        @Composable fun Act(emoji: String, label: String, onClick: () -> Unit) {
+                                            Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp).widthIn(min = 56.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text(emoji, fontSize = 22.sp)
+                                                Spacer(Modifier.height(3.dp))
+                                                Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false, color = cs.onBackground)
+                                            }
+                                        }
+                                        Act("📌", if (selNotes.isNotEmpty() && selNotes.all { it.pinned }) "בטל הצמדה" else "הצמד") {
                                             val pin = !selNotes.all { it.pinned }
                                             scope.launch { selNotes.forEach { Notes.save(ctx, it.copy(pinned = pin)) } }
                                             clearSel()
-                                        }) { Text("📌", fontSize = 20.sp) }
+                                        }
                                         Box {
-                                            TextButton({ selColorMenu = true }) { Text("🎨", fontSize = 20.sp) }
+                                            Act("🎨", "צבע") { selColorMenu = true }
                                             DropdownMenu(expanded = selColorMenu, onDismissRequest = { selColorMenu = false }) {
                                                 Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     (listOf("" to null as Color?) + NOTE_COLORS.map { it.first to noteColor(it.first, dark) }).forEach { (key, c) ->
@@ -272,7 +281,7 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                             }
                                         }
                                         if (categories.isNotEmpty()) Box {
-                                            TextButton({ selCatMenu = true }) { Text("🏷", fontSize = 20.sp) }
+                                            Act("🏷", "קטגוריה") { selCatMenu = true }
                                             DropdownMenu(expanded = selCatMenu, onDismissRequest = { selCatMenu = false }) {
                                                 DropdownMenuItem(text = { Text("ללא קטגוריה") }, onClick = {
                                                     selCatMenu = false; scope.launch { selNotes.forEach { Notes.save(ctx, it.copy(categoryId = 0)) } }; clearSel()
@@ -284,15 +293,15 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                                 }
                                             }
                                         }
-                                        TextButton({
+                                        Act("↗", "שיתוף") {
                                             shareNote(ctx, selNotes.firstOrNull()?.copy(
                                                 title = "פתקים", plain = selNotes.filter { !it.locked }.joinToString("\n\n———\n\n") { it.asText() }, html = ""
-                                            ) ?: return@TextButton)
-                                        }) { Text("↗", fontSize = 20.sp, color = cs.onSurface) }
-                                        TextButton({
+                                            ) ?: return@Act)
+                                        }
+                                        Act("🗑", "מחיקה") {
                                             scope.launch { selNotes.forEach { Notes.trash(ctx, it) } }
                                             clearSel()
-                                        }) { Text("🗑", fontSize = 20.sp) }
+                                        }
                                     }
                                 }
                                 TabSwitch("notes", onReminders = onReminders, onNotes = {}, onDocs = onDocs, hPad = 6.dp, onDiary = onDiary)
