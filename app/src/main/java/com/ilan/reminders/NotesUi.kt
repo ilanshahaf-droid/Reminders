@@ -253,7 +253,7 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                         @Composable fun Act(emoji: String, label: String, onClick: () -> Unit) {
                                             Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp).widthIn(min = 56.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(emoji, fontSize = 22.sp)
+                                                if (emoji == "share") Icon(ShareVec, null, Modifier.size(24.dp), tint = cs.onBackground) else Text(emoji, fontSize = 22.sp)
                                                 Spacer(Modifier.height(3.dp))
                                                 Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false, color = cs.onBackground)
                                             }
@@ -293,7 +293,7 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                                 }
                                             }
                                         }
-                                        Act("↗", "שיתוף") {
+                                        Act("share", "שיתוף") {
                                             shareNote(ctx, selNotes.firstOrNull()?.copy(
                                                 title = "פתקים", plain = selNotes.filter { !it.locked }.joinToString("\n\n———\n\n") { it.asText() }, html = ""
                                             ) ?: return@Act)
@@ -873,3 +873,10 @@ val NOTE_TEMPLATES: List<Triple<String, String, String>> = listOf(
     Triple("✅ רשימת משימות", "משימות", "<ul class=\"cl\"><li></li><li></li><li></li></ul>"),
     Triple("📅 יומן יומי", "יומן יומי", "<p><b>מה תכננתי להיום:</b></p><ul class=\"cl\"><li></li></ul><p><b>מה קרה בפועל:</b> </p><p><b>מה למדתי / שמתי לב:</b> </p><p><b>למחר:</b></p><ul class=\"cl\"><li></li></ul>")
 )
+
+/** the standard outlined "share" icon (same as in Gallery+) */
+private val ShareVec: androidx.compose.ui.graphics.vector.ImageVector by lazy {
+    androidx.compose.ui.graphics.vector.ImageVector.Builder("share", 24.dp, 24.dp, 24f, 24f).addPath(
+        pathData = androidx.compose.ui.graphics.vector.addPathNodes("M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92c0-1.61-1.31-2.92-2.92-2.92zM18 4c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zM6 13c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm12 7.02c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"),
+        fill = androidx.compose.ui.graphics.SolidColor(androidx.compose.ui.graphics.Color.Black)).build()
+}
