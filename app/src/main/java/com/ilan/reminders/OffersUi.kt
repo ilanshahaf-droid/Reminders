@@ -95,6 +95,7 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
         }
     }
     var tpl by remember { mutableStateOf(Offers.template(ctx)) }
+    var sendAsk by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     var msgEdited by remember { mutableStateOf(false) }
     LaunchedEffect(name, chosen.toList(), expiry, tpl) { if (!msgEdited) msg = Offers.buildMessage(tpl, name, chosen.toList(), expiry) }
@@ -240,7 +241,7 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                 }
                 // ---- message ----
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("ההודעה שתישלח", fontWeight = FontWeight.Bold, color = OINK, modifier = Modifier.weight(1f))
+                    Text("ניסוח מתבנית (לשליחה בוואטסאפ, אם תבחר)", fontWeight = FontWeight.Bold, color = OINK, modifier = Modifier.weight(1f))
                     if (msgEdited) TextButton({ msgEdited = false; msg = Offers.buildMessage(tpl, name, chosen.toList(), expiry) }) { Text("↺ מהתבנית") }
                     TextButton({ showTpl = true }) { Text("✏️ תבנית") }
                 }
@@ -258,16 +259,42 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                             val id = withContext(Dispatchers.IO) { Offers.create(ctx, name.ifBlank { "ללא שם" }, phone, calId, chosen.toList(), expiry, mtitle) }
                             busy = false
                             if (id == null) { Toast.makeText(ctx, "לא הצלחתי לחסום את השעות ביומן", Toast.LENGTH_LONG).show(); return@launch }
-                            Offers.sendWhatsApp(ctx, phone, msg)
-                            onDone()
+                            sendAsk = true
                         }
                     },
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).height(52.dp),
                     enabled = !busy && chosen.isNotEmpty() && name.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366))
-                ) { Text(if (chosen.isEmpty()) "בחר/י לפחות מועד אחד" else if (name.isBlank()) "כתוב/י למי ההצעה" else "חסימת ${chosen.size} מועדים ושליחה בוואטסאפ", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(if (chosen.isEmpty()) "בחר/י לפחות מועד אחד" else if (name.isBlank()) "כתוב/י למי ההצעה" else "שמירת ההצעה וחסימת ${chosen.size} מועדים", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             }
         }
+    }
+    if (sendAsk) {
+        var free by remember { mutableStateOf(false) }
+        var freeText by remember { mutableStateOf("") }
+        var tplText by remember { mutableStateOf(msg) }
+        val text = if (free) freeText else tplText
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text("ההצעה נשמרה ✓") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("לשלוח אותה גם בוואטסאפ" + (if (name.isNotBlank()) " ל$name" else "") + "?")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(!free, { free = false }, label = { Text("ניסוח מתבנית") })
+                        FilterChip(free, { free = true }, label = { Text("כתיבה חופשית") })
+                    }
+                    OutlinedTextField(text, { if (free) freeText = it else tplText = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                        placeholder = { Text("כתוב/י את ההודעה…") },
+                        textStyle = TextStyle(fontSize = 15.sp, textDirection = TextDirection.Content))
+                    if (phone.isBlank()) Text("לא הוזן טלפון – אפשר לבחור איש קשר ולשלוח משם בהמשך מרשימת ההצעות.", fontSize = 12.sp, color = Color.Gray)
+                }
+            },
+            confirmButton = {
+                TextButton({ Offers.sendWhatsApp(ctx, phone, text); sendAsk = false; onDone() }, enabled = text.isNotBlank() && phone.isNotBlank()) { Text("שלח בוואטסאפ", color = Color(0xFF25D366), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton({ sendAsk = false; onDone() }) { Text("לא, רק לשמור") } }
+        )
     }
     if (showTpl) TemplateDialog(tpl, onClose = { showTpl = false }) { t -> tpl = t; msgEdited = false; showTpl = false }
 }
