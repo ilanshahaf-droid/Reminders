@@ -43,7 +43,8 @@ object GeminiOcr {
                 val code = con.responseCode
                 val txt = (if (code in 200..299) con.inputStream else con.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 if (code !in 200..299) {
-                    lastError = when (code) { 400, 403 -> "המפתח לא תקין או לא מורשה ($code)"; 429 -> "חרגת ממגבלת השימוש, נסה שוב בעוד דקה"; else -> "שגיאה $code" }
+                    val msg = runCatching { JSONObject(txt).getJSONObject("error").optString("message") }.getOrDefault("").take(160)
+                    lastError = if (code == 402) "בעיית חיוב בחשבון גוגל – $msg" else when (code) { 400, 403 -> "המפתח לא תקין או לא מורשה ($code)"; 429 -> "חרגת ממגבלת השימוש, נסה שוב בעוד דקה"; else -> "שגיאה $code $msg" }
                     return@runCatching null
                 }
                 val parts = JSONObject(txt).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
