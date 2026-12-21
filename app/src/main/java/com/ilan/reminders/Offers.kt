@@ -191,9 +191,98 @@ object Offers {
     }
 
     private fun done(c: Context, id: String) {
+        unlink(c, id)
         runCatching { WorkManager.getInstance(c).cancelUniqueWork("offer_$id") }
         runCatching { c.getSystemService(NotificationManager::class.java).cancel(nid(id)) }
         unmark(c, id)
+    }
+
+    // ---------------- link: the recipient picks a time on a web page ----------------
+    const val LINK_BASE = "https://ilanshahaf-droid.github.io/Reminders-web/offer.html?t="
+    const val DEF_LINK_TEMPLATE = "שלום {שם},\nאני פנוי לפגישה באחד המועדים שבקישור. אפשר לבחור מועד שנוח לך (או לסמן שאף מועד לא מתאים):\n{קישור}\nתודה, אילן"
+    var linkError = ""
+    fun linkTemplate(c: Context) = p(c).getString("offerLinkTpl", null)?.takeIf { it.isNotBlank() } ?: DEF_LINK_TEMPLATE
+    fun autoConfirm(c: Context) = p(c).getBoolean("offerAuto", true)
+    fun setAutoConfirm(c: Context, b: Boolean) = p(c).edit().putBoolean("offerAuto", b).apply()
+    private fun links(c: Context): Map<String, String> = p(c).getStringSet("offerLinks", emptySet())!!
+        .mapNotNull { e -> e.split("=", limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+    private fun saveLinks(c: Context, m: Map<String, String>) = p(c).edit().putStringSet("offerLinks", m.map { it.key + "=" + it.value }.toSet()).apply()
+    private fun restHeaders(key: String, tok: String) = mapOf("apikey" to key, "Authorization" to "Bearer $tok", "Content-Type" to "application/json", "Prefer" to "return=minimal")
+
+    /** stores the offer on the server and returns the personal link for the recipient (null if that failed, see [linkError]) */
+    suspend fun createLink(c: Context, id: String, name: String, title: String, slots: List<Pair<Long, Long>>, expiry: Long): String? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val (base, key, tok) = Sync.accessToken(c) ?: run { linkError = "אין חיבור לחשבון הסנכרון"; return@runCatching null }
+                val chars = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                val rnd = java.security.SecureRandom()
+                val token = (1..24).map { chars[rnd.nextInt(chars.length)] }.joinToString("")
+                val arr = org.json.JSONArray(); slots.sortedBy { it.first }.forEach { arr.put(org.json.JSONObject().put("b", it.first).put("e", it.second)) }
+                val body = org.json.JSONObject().put("token", token).put("offer_id", id).put("name", name).put("title", title).put("slots", arr).put("expiry", expiry)
+                val r = Sync.http("POST", "$base/rest/v1/offer_links", restHeaders(key, tok), body.toString())
+                if (r.first !in 200..299) { linkError = "השרת סירב (${r.first}) " + r.second.take(100); return@runCatching null }
+                saveLinks(c, links(c) + (id to token))
+                LINK_BASE + token
+            }.getOrElse { linkError = it.message.orEmpty(); null }
+        }
+
+    /** the link stops working as soon as the offer is settled */
+    private fun unlink(c: Context, id: String) {
+        val tok = links(c)[id] ?: return
+        saveLinks(c, links(c) - id)
+        val app = c.applicationContext
+        Thread { runCatching {
+            val (base, key, t) = kotlinx.coroutines.runBlocking { Sync.accessToken(app) } ?: return@runCatching
+            Sync.http("DELETE", "$base/rest/v1/offer_links?token=eq.$tok", restHeaders(key, t), null)
+        } }.start()
+    }
+
+    /** answers given on the web page: a chosen time confirms the meeting (or asks first, by the setting); "none" releases the holds */
+    suspend fun pollLinks(c: Context) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            val m = links(c); if (m.isEmpty()) return@runCatching
+            val (base, key, tok) = Sync.accessToken(c) ?: return@runCatching
+            val r = Sync.http("GET", "$base/rest/v1/offer_links?select=token,offer_id,choice,note&choice=not.is.null", restHeaders(key, tok), null)
+            if (r.first !in 200..299) return@runCatching
+            val rows = org.json.JSONArray(r.second)
+            val offers = load(c)
+            val seen = p(c).getStringSet("offerLinkSeen", emptySet())!!.toMutableSet()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                val id = row.getString("offer_id"); if (id !in m || id in seen) continue
+                val o = offers.firstOrNull { it.id == id }
+                if (o == null) { unlink(c, id); continue }
+                val choice = row.getString("choice"); val note = row.optString("note")
+                val extra = if (note.isNotBlank()) "\nהערה: $note" else ""
+                if (choice == "none") {
+                    release(c, o)
+                    notifyLink(c, o, "${o.name}: אף מועד לא מתאים", "השעות שנחסמו שוחררו.$extra", false)
+                    continue
+                }
+                val slot = o.slots.firstOrNull { it.begin.toString() == choice } ?: run { unlink(c, id); null } ?: continue
+                if (autoConfirm(c)) {
+                    if (confirm(c, o, slot, o.title.ifBlank { eventTitle(c, o.name) }))
+                        notifyLink(c, o, "✅ הפגישה עם ${o.name} נקבעה", slotText(slot.begin, slot.end) + extra, false)
+                } else {
+                    seen.add(id); p(c).edit().putStringSet("offerLinkSeen", seen).putString("offerChoice_$id", choice).apply()
+                    notifyLink(c, o, "${o.name} בחר/ה מועד", slotText(slot.begin, slot.end) + "\nלאשר סופית ביומן?" + extra, true)
+                }
+            }
+        }
+    }
+
+    private fun notifyLink(c: Context, o: Offer, title: String, text: String, ask: Boolean) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CH) == null) nm.createNotificationChannel(NotificationChannel(CH, "הצעות פגישה", NotificationManager.IMPORTANCE_HIGH))
+        val n = nid(o.id)
+        fun act(a: String, rc: Int) = PendingIntent.getBroadcast(c, n * 4 + rc, Intent(c, OfferActionReceiver::class.java).setAction(a).putExtra("offer", o.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = PendingIntent.getActivity(c, n, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("openOffers", o.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = NotificationCompat.Builder(c, CH).setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text.lineSequence().first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setContentIntent(open).setAutoCancel(true)
+        if (ask) { b.addAction(0, "אישור הפגישה", act("confirm", 1)); b.addAction(0, "שחרור השעות", act("release", 2)) }
+        runCatching { nm.notify(n, b.build()) }
     }
 
     // ---------------- WhatsApp ----------------
@@ -294,6 +383,10 @@ object Offers {
         when (action) {
             "release" -> release(c, o)
             "extend" -> extend(c, o, 24)
+            "confirm" -> {
+                val ch = p(c).getString("offerChoice_$id", null)
+                o.slots.firstOrNull { it.begin.toString() == ch }?.let { confirm(c, o, it, o.title.ifBlank { eventTitle(c, o.name) }) }
+            }
         }
         runCatching { c.getSystemService(NotificationManager::class.java).cancel(nid(id)) }
     }

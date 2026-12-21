@@ -87,7 +87,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
-                    if (Sync.configured(this@MainActivity)) Sync.syncNow(this@MainActivity)
+                    if (Sync.configured(this@MainActivity)) { Sync.syncNow(this@MainActivity); runCatching { Offers.pollLinks(this@MainActivity) } }
                     delay(15_000)
                 }
             }
@@ -954,7 +954,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v248") },
+        title = { Text("הגדרות · v249") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }

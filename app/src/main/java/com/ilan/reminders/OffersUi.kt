@@ -96,6 +96,7 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
     }
     var tpl by remember { mutableStateOf(Offers.template(ctx)) }
     var sendAsk by remember { mutableStateOf(false) }
+    var savedId by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf("") }
     var msgEdited by remember { mutableStateOf(false) }
     LaunchedEffect(name, chosen.toList(), expiry, tpl) { if (!msgEdited) msg = Offers.buildMessage(tpl, name, chosen.toList(), expiry) }
@@ -259,7 +260,7 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                             val id = withContext(Dispatchers.IO) { Offers.create(ctx, name.ifBlank { "ללא שם" }, phone, calId, chosen.toList(), expiry, mtitle) }
                             busy = false
                             if (id == null) { Toast.makeText(ctx, "לא הצלחתי לחסום את השעות ביומן", Toast.LENGTH_LONG).show(); return@launch }
-                            sendAsk = true
+                            savedId = id; sendAsk = true
                         }
                     },
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).height(52.dp),
@@ -270,30 +271,47 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
         }
     }
     if (sendAsk) {
-        var free by remember { mutableStateOf(false) }
+        var mode by remember { mutableStateOf(0) }   // 0 template, 1 free text, 2 link to choose a time
         var freeText by remember { mutableStateOf("") }
         var tplText by remember { mutableStateOf(msg) }
-        val text = if (free) freeText else tplText
+        var linkText by remember { mutableStateOf(Offers.linkTemplate(ctx).replace("{שם}", name.trim())) }
+        var sending by remember { mutableStateOf(false) }
+        val text = when (mode) { 1 -> freeText; 2 -> linkText; else -> tplText }
         AlertDialog(
             onDismissRequest = {},
             title = { Text("ההצעה נשמרה ✓") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("לשלוח אותה גם בוואטסאפ" + (if (name.isNotBlank()) " ל$name" else "") + "?")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(!free, { free = false }, label = { Text("ניסוח מתבנית") })
-                        FilterChip(free, { free = true }, label = { Text("כתיבה חופשית") })
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(mode == 0, { mode = 0 }, label = { Text("מתבנית") })
+                        FilterChip(mode == 1, { mode = 1 }, label = { Text("חופשית") })
+                        FilterChip(mode == 2, { mode = 2 }, label = { Text("🔗 קישור לבחירה") })
                     }
-                    OutlinedTextField(text, { if (free) freeText = it else tplText = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                    if (mode == 2) Text("הנמען יקבל קישור, יבחר מועד או ״אף מועד לא מתאים״, והפגישה תתעדכן ביומן" + (if (Offers.autoConfirm(ctx)) " אוטומטית." else " אחרי שתאשר/י בהתראה."), fontSize = 12.sp, color = Color.Gray)
+                    OutlinedTextField(text, { when (mode) { 1 -> freeText = it; 2 -> linkText = it; else -> tplText = it } }, Modifier.fillMaxWidth().heightIn(min = 140.dp),
                         placeholder = { Text("כתוב/י את ההודעה…") },
                         textStyle = TextStyle(fontSize = 15.sp, textDirection = TextDirection.Content))
+                    if (mode == 2) Text("{קישור} יוחלף בקישור האישי.", fontSize = 12.sp, color = Color.Gray)
                     if (phone.isBlank()) Text("לא הוזן טלפון – אפשר לבחור איש קשר ולשלוח משם בהמשך מרשימת ההצעות.", fontSize = 12.sp, color = Color.Gray)
                 }
             },
             confirmButton = {
-                TextButton({ Offers.sendWhatsApp(ctx, phone, text); sendAsk = false; onDone() }, enabled = text.isNotBlank() && phone.isNotBlank()) { Text("שלח בוואטסאפ", color = Color(0xFF25D366), fontWeight = FontWeight.Bold) }
+                TextButton({
+                    if (mode != 2) { Offers.sendWhatsApp(ctx, phone, text); sendAsk = false; onDone() }
+                    else {
+                        sending = true
+                        scope.launch {
+                            val url = savedId?.let { Offers.createLink(ctx, it, name.trim(), mtitle.trim(), chosen.toList(), expiry) }
+                            sending = false
+                            if (url == null) { Toast.makeText(ctx, "יצירת הקישור נכשלה: " + Offers.linkError, Toast.LENGTH_LONG).show(); return@launch }
+                            Offers.sendWhatsApp(ctx, phone, if (text.contains("{קישור}")) text.replace("{קישור}", url) else text.trimEnd() + "\n" + url)
+                            sendAsk = false; onDone()
+                        }
+                    }
+                }, enabled = !sending && text.isNotBlank() && phone.isNotBlank()) { Text(if (sending) "יוצר קישור…" else "שלח בוואטסאפ", color = Color(0xFF25D366), fontWeight = FontWeight.Bold) }
             },
-            dismissButton = { TextButton({ sendAsk = false; onDone() }) { Text("לא, רק לשמור") } }
+            dismissButton = { TextButton({ sendAsk = false; onDone() }, enabled = !sending) { Text("לא, רק לשמור") } }
         )
     }
     if (showTpl) TemplateDialog(tpl, onClose = { showTpl = false }) { t -> tpl = t; msgEdited = false; showTpl = false }
@@ -312,6 +330,14 @@ private fun TemplateDialog(cur: String, onClose: () -> Unit, onSave: (String) ->
                 OutlinedTextField(t, { t = it }, Modifier.fillMaxWidth().heightIn(min = 160.dp), textStyle = TextStyle(fontSize = 14.sp, textDirection = TextDirection.Content))
                 Text("כותרת הפגישה ביומן אחרי אישור:", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), singleLine = true)
+                var auto by remember { mutableStateOf(Offers.autoConfirm(ctx)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("קישור לבחירת מועד", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(if (auto) "אישור אוטומטי: כשהנמען בוחר מועד, הפגישה נקבעת ביומן ללא שאלה." else "אישור ידני: תקבל/י התראה עם כפתור אישור לפני שהפגישה נקבעת.", fontSize = 12.sp, color = Color.Gray)
+                    }
+                    Switch(auto, { auto = it; Offers.setAutoConfirm(ctx, it) })
+                }
                 TextButton({ t = Offers.DEF_TEMPLATE; title = Offers.DEF_TITLE }) { Text("↺ חזרה לברירת המחדל") }
             }
         },

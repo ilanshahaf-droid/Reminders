@@ -124,7 +124,7 @@ object Sync {
         }
     }
 
-    private fun http(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
+    fun http(method: String, url: String, headers: Map<String, String>, body: String?): Pair<Int, String> {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
@@ -534,7 +534,7 @@ object Sync {
 
 class SyncWorker(c: Context, p: WorkerParameters) : CoroutineWorker(c, p) {
     override suspend fun doWork(): Result {
-        if (Sync.configured(applicationContext)) Sync.syncNow(applicationContext)
+        if (Sync.configured(applicationContext)) { Sync.syncNow(applicationContext); runCatching { Offers.pollLinks(applicationContext) } }
         // keep the "מסך בית" widget fresh (only when one is on the home screen)
         runCatching {
             if (HubWidget.anyPlaced(applicationContext)) Hub.refresh(applicationContext)
