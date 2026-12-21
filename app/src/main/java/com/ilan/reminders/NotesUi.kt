@@ -189,6 +189,35 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
             editing = newNote(ctx).copy(html = esc, plain = text)
         }
     }
+    var ocrKeyDlg by remember { mutableStateOf(false) }
+    var ocrBusy by remember { mutableStateOf(false) }
+    val ocrPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            ocrBusy = true
+            scope.launch {
+                val text = Ocr.transcribe(ctx, uri)
+                ocrBusy = false
+                if (text != null) {
+                    val esc = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>")
+                    editing = newNote(ctx).copy(html = esc, plain = text)
+                } else android.widget.Toast.makeText(ctx, "התמלול נכשל: " + Ocr.lastError, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    if (ocrBusy) AlertDialog(onDismissRequest = {}, confirmButton = {}, title = { Text("מתמלל…") },
+        text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(28.dp)); Spacer(Modifier.width(14.dp)); Text("זה לוקח כמה שניות") } })
+    if (ocrKeyDlg) {
+        var k by remember { mutableStateOf(Ocr.key(ctx)) }
+        AlertDialog(onDismissRequest = { ocrKeyDlg = false },
+            title = { Text("מפתח Gemini לתמלול") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("מפתח חינמי מ-aistudio.google.com/apikey (ללא כרטיס אשראי). המפתח נשמר רק במכשיר.", fontSize = 13.sp)
+                OutlinedTextField(k, { k = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("מפתח API") })
+                Text("שימו לב: במסלול החינמי גוגל עשויה להשתמש בתוכן לשיפור המוצרים שלה – לא מומלץ לתמלל חומר רגיש.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } },
+            confirmButton = { TextButton({ Ocr.setKey(ctx, k); ocrKeyDlg = false; if (k.isNotBlank()) ocrPick.launch("image/*") }) { Text(if (k.isBlank()) "שמור" else "שמור ובחר תמונה") } },
+            dismissButton = { TextButton({ ocrKeyDlg = false }) { Text("ביטול") } })
+    }
     val shared = PendingShare.text
     LaunchedEffect(shared) {
         if (shared != null) {
@@ -334,6 +363,8 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                                 IconButton({ menuOpen = true }) { Icon(Icons.Default.MoreVert, "תפריט") }
                                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                                     DropdownMenuItem(text = { Text("🔎 חיפוש בכל האפליקציה") }, onClick = { menuOpen = false; GlobalSearch.open = true })
+                                                    DropdownMenuItem(text = { Text("📷 תמלל תמונה לפתק") }, onClick = { menuOpen = false; if (Ocr.key(ctx).isBlank()) ocrKeyDlg = true else ocrPick.launch("image/*") })
+                                                    if (Ocr.key(ctx).isNotBlank()) DropdownMenuItem(text = { Text("🔑 מפתח Gemini") }, onClick = { menuOpen = false; ocrKeyDlg = true })
                                                     DropdownMenuItem(text = { Text("בחר") }, onClick = { menuOpen = false; selMode = true })
                                                     DropdownMenuItem(text = { Text("הצג") }, onClick = { menuOpen = false; showView = true })
                                                     DropdownMenuItem(text = { Text("מיין") }, onClick = { menuOpen = false; showSort = true })
