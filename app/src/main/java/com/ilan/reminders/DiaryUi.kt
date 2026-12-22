@@ -1178,6 +1178,13 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
     var askScope by remember { mutableStateOf(ev?.repeat == true) }
     var pickCal by remember { mutableStateOf(false) }
 
+    // pictures / documents shared to "אירוע חדש ביומן" are attached to the new event
+    LaunchedEffect(Unit) {
+        PendingOpen.evAttach?.let { l ->
+            PendingOpen.evAttach = null
+            if (src == null) l.forEach { u -> atts.add(EventAtt.Item(null, u, u.lastPathSegment?.substringAfter('_') ?: "קובץ", false)) }
+        }
+    }
     LaunchedEffect(src?.id) {
         if (src != null) {
             val gj = if (GoogleCal.isGoogle(src)) GoogleCal.details(ctx, src.id) else null

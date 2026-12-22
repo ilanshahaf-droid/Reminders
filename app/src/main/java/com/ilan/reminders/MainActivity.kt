@@ -192,10 +192,39 @@ object PendingOpen {
     var taskFilter by mutableStateOf<Long?>(null)   // home hub / widget: open the reminder list on "today" or "overdue"
     var offers by mutableStateOf<String?>(null)     // expired-offer notification: open the meeting offers list ("" = no highlight)
     var evDesc by mutableStateOf<String?>(null)     // full text read from a screenshot (גלריה+) → description of the new event
+    var evAttach by mutableStateOf<List<Uri>?>(null) // pictures / documents shared to "אירוע חדש ביומן" → attachments of a new event
 }
 
 private fun takeShare(ctx: Context, i: Intent?) {
     if (i == null) return
+    // Share → "אירוע חדש ביומן · סדר יום": the shared pictures / documents become attachments of a new diary event
+    if ((i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) && i.component?.className?.endsWith(".ShareToEvent") == true) {
+        val uris: List<Uri> = if (i.action == Intent.ACTION_SEND_MULTIPLE)
+            (if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)).orEmpty()
+        else listOfNotNull(if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+            else @Suppress("DEPRECATION") i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+        val subj = i.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+        i.action = Intent.ACTION_MAIN
+        val app = ctx.applicationContext
+        Thread {
+            // copy now: the permission to read a shared file ends with the sharing session
+            val dir = java.io.File(app.cacheDir, "share-event").apply { mkdirs() }
+            val files = uris.mapNotNull { u ->
+                runCatching {
+                    val name = EventAtt.nameOf(app, u).replace('/', '_')
+                    val f = java.io.File(dir, System.currentTimeMillis().toString() + "_" + name)
+                    app.contentResolver.openInputStream(u)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } }
+                    Uri.fromFile(f)
+                }.getOrNull()
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (files.isEmpty()) android.widget.Toast.makeText(app, "לא הצלחתי לקרוא את הקובץ", android.widget.Toast.LENGTH_SHORT).show()
+                else { PendingOpen.evAttach = files; PendingOpen.evText = ""; if (subj.isNotBlank()) PendingOpen.evDesc = subj }
+            }
+        }.start()
+        return
+    }
     if ((i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE) && i.type?.startsWith("image/") == true) {
         val uris: List<Uri> = if (i.action == Intent.ACTION_SEND_MULTIPLE)
             (if (android.os.Build.VERSION.SDK_INT >= 33) i.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
@@ -954,7 +983,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v252") },
+        title = { Text("הגדרות · v253") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }

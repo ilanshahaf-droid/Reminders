@@ -85,6 +85,19 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- Share → "אירוע חדש ביומן": a picture or document becomes the attachment of a new diary event -->
+        <activity-alias android:name=".ShareToEvent" android:targetActivity=".MainActivity" android:exported="true"
+            android:label="אירוע חדש ביומן · סדר יום" android:icon="@mipmap/ic_launcher">
+            <intent-filter android:label="אירוע חדש ביומן · סדר יום">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/*" />
+                <data android:mimeType="text/csv" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- voice-message transcription: shows up in WhatsApp's Share menu as "תמלול · סדר יום" -->
         <activity android:name=".TranscribeActivity" android:exported="true" android:label="תמלול · סדר יום"
             android:launchMode="singleTop" android:taskAffinity="com.ilan.reminders.transcribe" android:excludeFromRecents="false"
