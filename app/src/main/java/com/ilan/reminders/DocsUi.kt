@@ -601,7 +601,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
         } else if (viewing != null) {
             PdfViewerScreen(viewing!!, dark, onClose = { viewing = null; tick++ })
         } else if (editing != null || creating) {
-            DocEditorScreen(editing, dark, template, autoPdf = autoPdf, onClose = { editing = null; creating = false; template = ""; autoPdf = false; tick++ })
+            DocEditorScreen(editing, dark, template, autoPdf = autoPdf, onPdfCreated = { typeFilter = "all"; tick++ }, onClose = { editing = null; creating = false; template = ""; autoPdf = false; tick++ })
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
                 TabSwitch("docs", onReminders = onReminders, onNotes = onNotes, onDocs = {}, hPad = 6.dp, onDiary = onDiary)
@@ -1039,7 +1039,7 @@ fun FullscreenExit(fs: androidx.compose.runtime.MutableState<Boolean>) {
 }
 
 @Composable
-fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: Boolean = false, onClose: () -> Unit) {
+fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: Boolean = false, onPdfCreated: (File) -> Unit = {}, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val fs = rememberFullscreen()
@@ -1090,8 +1090,8 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
         val out = Docs.unique(ctx, n, "pdf")
         android.print.PdfPrinter().print(w.createPrintDocumentAdapter(n), out) { ok ->
             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                Toast.makeText(ctx, if (ok) "נוצר PDF: ${out.nameWithoutExtension} (בלשונית מסמכים)" else "ההמרה נכשלה", Toast.LENGTH_LONG).show()
-                if (!ok) out.delete()
+                Toast.makeText(ctx, if (ok) "נוצר PDF: ${out.nameWithoutExtension} – בראש רשימת המסמכים תחת ״נפתחו לאחרונה״" else "ההמרה נכשלה", Toast.LENGTH_LONG).show()
+                if (!ok) out.delete() else { Docs.markOpened(ctx, out.name); onPdfCreated(out) }
                 if (thenClose) onClose()
             }
         }
