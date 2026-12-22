@@ -9,11 +9,11 @@ import java.io.File
  * It lives in the android.print package because the callback classes can only be extended from there.
  */
 class PdfPrinter {
-    fun print(adapter: PrintDocumentAdapter, out: File, done: (Boolean) -> Unit) {
+    fun print(adapter: PrintDocumentAdapter, out: File, sideMils: Int = 400, topMils: Int = 400, done: (Boolean) -> Unit) {
         val attrs = PrintAttributes.Builder()
             .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
             .setResolution(PrintAttributes.Resolution("pdf", "pdf", 300, 300))
-            .setMinMargins(PrintAttributes.Margins(400, 400, 400, 400))
+            .setMinMargins(PrintAttributes.Margins(sideMils, topMils, sideMils, topMils))
             .build()
         adapter.onLayout(null, attrs, null, object : PrintDocumentAdapter.LayoutResultCallback() {
             override fun onLayoutFinished(info: PrintDocumentInfo?, changed: Boolean) {

@@ -1088,7 +1088,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
         val w = web.value ?: return
         val n = Docs.clean(title.ifBlank { "מסמך" })
         val out = Docs.unique(ctx, n, "pdf")
-        android.print.PdfPrinter().print(w.createPrintDocumentAdapter(n), out) { ok ->
+        android.print.PdfPrinter().print(w.createPrintDocumentAdapter(n), out, 800, 750) { ok ->
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 Toast.makeText(ctx, if (ok) "נוצר PDF: ${out.nameWithoutExtension} – בראש רשימת המסמכים תחת ״נפתחו לאחרונה״" else "ההמרה נכשלה", Toast.LENGTH_LONG).show()
                 if (!ok) out.delete() else { Docs.markOpened(ctx, out.name); onPdfCreated(out) }

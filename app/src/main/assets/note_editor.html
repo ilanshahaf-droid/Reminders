@@ -6,7 +6,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:system-ui,-app
 :root{--ne-fg:#14161f;--ne-mute:#7b8094;--ne-accent:#4f46e5;--ne-bar:rgba(255,255,255,.82);--ne-line:rgba(0,0,0,.14);--ne-chip:rgba(79,70,229,.18)}
 .dark{--ne-fg:#e8eaf2;--ne-mute:#9aa0b8;--ne-accent:#9ea0ff;--ne-bar:rgba(22,24,32,.88);--ne-line:rgba(255,255,255,.16);--ne-chip:rgba(158,160,255,.24)}
 #app{position:fixed;left:0;right:0;top:0;bottom:0}
-@media print{#app{position:static}.ne{height:auto!important;display:block!important}.ne-bar,.ne-draw,.ne-cfg{display:none!important}.ne-body,.ne-ed{overflow:visible!important;height:auto!important;min-height:0!important}}
+@media print{html,body{background:#fff!important}.ne.page .ne-body{background:#fff!important;overflow:visible!important}.ne.page .ne-ed{zoom:1!important;width:auto!important;min-height:0!important;margin:0!important;padding:0!important;box-shadow:none!important}#app{position:static}.ne{height:auto!important;display:block!important}.ne-bar,.ne-draw,.ne-cfg{display:none!important}.ne-body,.ne-ed{overflow:visible!important;height:auto!important;min-height:0!important}}
 .ne{display:flex;flex-direction:column;height:100%;min-height:0;background:transparent;color:var(--ne-fg,#14161f)}
 .ne-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 .ne-ed{min-height:100%;box-sizing:border-box;padding:6px 16px 90px;outline:none;font-size:calc(18px * var(--ne-fs,1));line-height:1.6;direction:rtl;text-align:start;word-break:break-word;caret-color:var(--ne-accent,#4f46e5)}
