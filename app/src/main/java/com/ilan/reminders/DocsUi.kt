@@ -1088,12 +1088,34 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
         val w = web.value ?: return
         val n = Docs.clean(title.ifBlank { "מסמך" })
         val out = Docs.unique(ctx, n, "pdf")
-        android.print.PdfPrinter().print(w.createPrintDocumentAdapter(n), out, 800, 750) { ok ->
-            android.os.Handler(android.os.Looper.getMainLooper()).post {
-                Toast.makeText(ctx, if (ok) "נוצר PDF: ${out.nameWithoutExtension} – בראש רשימת המסמכים תחת ״נפתחו לאחרונה״" else "ההמרה נכשלה", Toast.LENGTH_LONG).show()
-                if (!ok) out.delete() else { Docs.markOpened(ctx, out.name); onPdfCreated(out) }
-                if (thenClose) onClose()
+        // the editor's own WebView is as narrow as the phone, so printing it gives a narrow, enlarged column: print the document in a separate WebView that lays out on the paper width
+        w.evaluateJavascript("(function(){var e=document.querySelector('.ne-ed');return e?e.innerHTML:''})()") { raw ->
+            val body = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull().orEmpty()
+            if (body.isBlank()) { Toast.makeText(ctx, "אין תוכן להמרה", Toast.LENGTH_SHORT).show(); return@evaluateJavascript }
+            val css = "html,body{margin:0;padding:0;background:#fff;color:#000}body{direction:rtl;font-family:Arial,'Noto Sans Hebrew',sans-serif;font-size:16px;line-height:1.5;text-align:start;word-break:break-word}" +
+                "p,h1,h2,h3,li,td,th{unicode-bidi:plaintext;text-align:start}p{margin:0 0 6px}ul,ol{margin:4px 0;padding-inline-start:26px}" +
+                "img{max-width:100%;height:auto}table{border-collapse:collapse;margin:8px 0;width:100%}td,th{border:1px solid #8a8fa3;padding:4px 7px;vertical-align:top;overflow-wrap:anywhere}th{font-weight:700}td p,th p{margin:0}" +
+                "font[size=\"1\"]{font-size:13px}font[size=\"2\"]{font-size:15px}font[size=\"3\"]{font-size:18px}font[size=\"4\"]{font-size:21px}font[size=\"5\"]{font-size:26px}font[size=\"6\"]{font-size:32px}font[size=\"7\"]{font-size:40px}"
+            val html = "<!doctype html><html dir=\"rtl\"><head><meta charset=\"utf-8\"><style>$css</style></head><body>$body</body></html>"
+            val pv = android.webkit.WebView(ctx)
+            var started = false
+            pv.webViewClient = object : android.webkit.WebViewClient() {
+                override fun onPageFinished(v: android.webkit.WebView, url: String?) {
+                    if (started) return
+                    started = true
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        android.print.PdfPrinter().print(v.createPrintDocumentAdapter(n), out, 800, 750) { ok ->
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                Toast.makeText(ctx, if (ok) "נוצר PDF: ${out.nameWithoutExtension} – בראש רשימת המסמכים תחת ״נפתחו לאחרונה״" else "ההמרה נכשלה", Toast.LENGTH_LONG).show()
+                                if (!ok) out.delete() else { Docs.markOpened(ctx, out.name); onPdfCreated(out) }
+                                runCatching { pv.destroy() }
+                                if (thenClose) onClose()
+                            }
+                        }
+                    }, 500)
+                }
             }
+            pv.loadDataWithBaseURL("https://localhost/", html, "text/html", "utf-8", null)
         }
     }
     LaunchedEffect(loaded) {
