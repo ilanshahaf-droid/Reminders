@@ -32,7 +32,7 @@ object Backup {
     fun ext(c: Context) = if (hasPassword(c)) ".sybk" else ".zip"
 
     suspend fun export(c: Context, uri: Uri): String = withContext(Dispatchers.IO) {
-        val tmp = File.createTempFile("bk", ".zip", c.cacheDir)
+        val tmp = File.createTempFile("backup", ".zip", c.cacheDir)
         try {
             val db = AppDb.get(c)
             val tasks = JSONArray().also { a -> db.dao().allNow().filter { it.deletedAt == 0L }.forEach { a.put(Sync.toJson(it)) } }
@@ -66,7 +66,7 @@ object Backup {
     /** Adds what is missing and takes the backup copy only when it is newer. Nothing on the phone is deleted.
      *  [pw]: password of an encrypted backup (null = try the saved one). Returns [NEED_PW] when a password is needed / wrong. */
     suspend fun restore(c: Context, uri: Uri, pw: String? = null): String = withContext(Dispatchers.IO) {
-        val tmp = File.createTempFile("rs", ".zip", c.cacheDir)
+        val tmp = File.createTempFile("restore", ".zip", c.cacheDir)
         try {
             val db = AppDb.get(c)
             var json: JSONObject? = null
