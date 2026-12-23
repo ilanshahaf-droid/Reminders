@@ -983,7 +983,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v255") },
+        title = { Text("הגדרות · v256") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1190,7 +1190,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                 var pwDlg by remember { mutableStateOf(false) }
                 var restoreUri by remember { mutableStateOf<Uri?>(null) }
                 var restoreAsk by remember { mutableStateOf(false) }
-                val bkSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(if (Backup.hasPassword(ctx)) "application/octet-stream" else "application/zip")) { u ->
+                val bkSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
                     if (u != null) scopeB.launch { Toast.makeText(ctx, Backup.export(ctx, u), Toast.LENGTH_LONG).show() }
                 }
                 val bkLoad = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
