@@ -38,13 +38,16 @@ class AlertActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         current = WeakReference(this)
         taskId = intent.getLongExtra("id", -1)
-        val title = intent.getStringExtra("title") ?: ""
-        val text = intent.getStringExtra("text") ?: ""
+        val realTitle = intent.getStringExtra("title") ?: ""
+        val realText = intent.getStringExtra("text") ?: ""
         val minutes = intent.getIntExtra("minutes", 10)
         fun act(a: String, m: Int = 0) {
             sendBroadcast(Intent(this, ActionReceiver::class.java).setAction(a).putExtra("id", taskId).putExtra("minutes", m))
         }
+        hidden.value = Privacy.hideNow(this)
         setContent {
+            val title = if (hidden.value) "תזכורת" else realTitle
+            val text = if (hidden.value) "בטל את נעילת המסך כדי לראות את התוכן" else realText
             MaterialTheme(colorScheme = darkColorScheme()) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Column(
@@ -74,6 +77,9 @@ class AlertActivity : ComponentActivity() {
             }
         }
     }
+
+    private val hidden = androidx.compose.runtime.mutableStateOf(false)
+    override fun onResume() { super.onResume(); hidden.value = Privacy.hideNow(this) }
 
     override fun onDestroy() {
         if (current?.get() === this) current = null

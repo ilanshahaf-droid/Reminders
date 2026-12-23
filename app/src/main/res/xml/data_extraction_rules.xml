@@ -20,5 +20,9 @@
         <exclude domain="sharedpref" path="sync.xml" />
         <exclude domain="sharedpref" path="gcal.xml" />
         <exclude domain="sharedpref" path="app.xml" />
+        <exclude domain="sharedpref" path="docs.xml" />
+        <exclude domain="sharedpref" path="hub.xml" />
+        <exclude domain="sharedpref" path="transcribe.xml" />
+        <exclude domain="external" path="." />
     </device-transfer>
 </data-extraction-rules>

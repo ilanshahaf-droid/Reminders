@@ -227,7 +227,9 @@ object Notifier {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(if (Privacy.hideOnLock(c)) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
+            .setPublicVersion(NotificationCompat.Builder(c, channelFor(c, t)).setSmallIcon(R.drawable.ic_stat).setColor(0xFF6D4AFF.toInt())
+                .setContentTitle("סדר יום").setContentText("יש לך תזכורת").build())
             .setContentIntent(open)
             .setFullScreenIntent(PendingIntent.getActivity(
                 c, t.id.toInt() * 10 + 7,

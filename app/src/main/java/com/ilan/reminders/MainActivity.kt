@@ -983,7 +983,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v253") },
+        title = { Text("הגדרות · v254") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1056,6 +1056,24 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                     listOf("06:30", "07:00", "07:30", "08:00", "08:30").forEach { t ->
                         FilterChip(morningAt == t, { morningAt = t; Morning.setTime(ctx, t) }, label = { Text(t) })
                     }
+                }
+                HorizontalDivider()
+                Text("פרטיות", fontWeight = FontWeight.Bold)
+                var hideLock by remember { mutableStateOf(Privacy.hideOnLock(ctx)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("הסתר תוכן במסך נעילה")
+                        Text("התראות ומסך התזכורת המלא יציגו רק \"יש לך תזכורת\" עד שהמכשיר נפתח", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(hideLock, { hideLock = it; Privacy.setHideOnLock(ctx, it) })
+                }
+                var hideW by remember { mutableStateOf(Privacy.hideInWidgets(ctx)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("הסתר כותרות בווידג'ט")
+                        Text("הווידג'ט יציג \"תזכורת\" במקום כותרת המשימה", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(hideW, { hideW = it; Privacy.setHideInWidgets(ctx, it) })
                 }
                 HorizontalDivider()
                 Text("משך הצלצול והרטט", fontWeight = FontWeight.Bold)

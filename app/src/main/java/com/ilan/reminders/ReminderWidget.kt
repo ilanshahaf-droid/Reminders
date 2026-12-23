@@ -71,7 +71,7 @@ class WidgetService : RemoteViewsService() {
             val t = items.getOrNull(position) ?: return rv
             val overdue = t.repeat == "NONE" && t.triggerAt < System.currentTimeMillis()
             rv.setTextViewText(R.id.time, whenText(t.triggerAt))
-            rv.setTextViewText(R.id.title, t.title)
+            rv.setTextViewText(R.id.title, if (Privacy.hideInWidgets(c)) "תזכורת" else t.title)
             rv.setTextColor(R.id.time, if (overdue) 0xFFDC2626.toInt() else ContextCompat.getColor(c, R.color.widget_accent))
             rv.setOnClickFillInIntent(R.id.item, Intent())
             return rv

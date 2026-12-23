@@ -171,6 +171,8 @@ object EventNotify {
             .setContentTitle((if (travel) "🚗 " else "📅 ") + title).setContentText(text)
             .setPriority(if (useOverlay(c)) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_EVENT)
             .setContentIntent(open).setAutoCancel(true)
+            .setVisibility(if (Privacy.hideOnLock(c)) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
+            .setPublicVersion(NotificationCompat.Builder(c, channel(c)).setSmallIcon(android.R.drawable.ic_menu_my_calendar).setContentTitle("סדר יום").setContentText("יש לך אירוע").build())
             .setDeleteIntent(pi(c, nid + 1, "DISMISS") { it.putExtra("nid", nid) })
             .addAction(0, "נודניק $snz דק׳", pi(c, nid + 2, "SNOOZE") { it.putExtra("nid", nid).putExtra("key", key).putExtra("title", title).putExtra("text", text) })
             .addAction(0, "סגור", pi(c, nid + 3, "DISMISS") { it.putExtra("nid", nid) })

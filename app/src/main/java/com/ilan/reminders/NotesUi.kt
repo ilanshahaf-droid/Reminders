@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.graphics.asImageBitmap
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
@@ -191,8 +192,12 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
     }
     var ocrKeyDlg by remember { mutableStateOf(false) }
     var ocrBusy by remember { mutableStateOf(false) }
+    var ocrConfirm by remember { mutableStateOf<Uri?>(null) }
     val ocrPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
+        if (uri != null) ocrConfirm = uri
+    }
+    val ocrGo: (Uri) -> Unit = { uri ->
+        run {
             ocrBusy = true
             scope.launch {
                 val text = GeminiOcr.transcribe(ctx, uri)
@@ -203,6 +208,19 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                 } else android.widget.Toast.makeText(ctx, "התמלול נכשל: " + GeminiOcr.lastError, android.widget.Toast.LENGTH_LONG).show()
             }
         }
+    }
+    ocrConfirm?.let { u ->
+        AlertDialog(onDismissRequest = { ocrConfirm = null }, title = { Text("שליחת התמונה ל-Gemini") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("מה יישלח: התמונה שבחרת, כקובץ JPEG בגודל מוקטן.")
+                val thumb = remember(u) { runCatching { ctx.contentResolver.openInputStream(u)?.use { ins ->
+                    android.graphics.BitmapFactory.decodeStream(ins, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 })?.asImageBitmap() } }.getOrNull() }
+                if (thumb != null) androidx.compose.foundation.Image(thumb, null, Modifier.fillMaxWidth().heightIn(max = 160.dp))
+                Text("לאן: לשרתי Google (generativelanguage.googleapis.com), עם המפתח האישי שלך. התוכן יכול להישמר ולשמש את גוגל לפי תנאי המפתח שלך.", fontSize = 13.sp)
+                Text("המפתח עצמו נשמר מוצפן במכשיר בלבד ולא נשלח לשום מקום אחר. שום דבר לא נשלח בלי אישור זה.", fontSize = 13.sp)
+            } },
+            confirmButton = { TextButton({ ocrConfirm = null; ocrGo(u) }) { Text("שלח ותמלל") } },
+            dismissButton = { TextButton({ ocrConfirm = null }) { Text("ביטול") } })
     }
     if (ocrBusy) AlertDialog(onDismissRequest = {}, confirmButton = {}, title = { Text("מתמלל…") },
         text = { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(28.dp)); Spacer(Modifier.width(14.dp)); Text("זה לוקח כמה שניות") } })

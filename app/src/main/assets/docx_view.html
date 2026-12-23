@@ -46,6 +46,19 @@ var DV = (function(){
       }
     }
   }
+  /* a document is untrusted: nothing in the rendered tree may run script or reach the JavaScript bridge */
+  function sanitizeTree(root){
+    root.querySelectorAll('script,iframe,frame,object,embed,applet,link,meta,base,form,input,textarea,button,select,audio,video,source,foreignObject').forEach(function(n){ n.remove(); });
+    root.querySelectorAll('*').forEach(function(n){
+      Array.prototype.slice.call(n.attributes).forEach(function(a){
+        var k = a.name.toLowerCase(), v = String(a.value).replace(/[\s\u0000-\u001f]/g, '');
+        if(k.indexOf('on') === 0 || k === 'srcdoc' || /(javascript|vbscript):/i.test(v) ||
+           ((k === 'href' || k === 'src' || k === 'xlink:href' || k === 'action' || k === 'formaction') && /^data:/i.test(v) && !(n.tagName === 'IMG' && /^data:image\/(png|jpeg|gif|webp);base64,/i.test(v)))) n.removeAttribute(a.name);
+        if(k === 'src' && n.tagName === 'IMG' && !/^(data:image\/|blob:)/i.test(v)) n.removeAttribute(a.name);
+        if(k === 'href' && /^(https?:|mailto:|tel:)/i.test(v) === false && v.charAt(0) !== '#') n.removeAttribute(a.name);
+      });
+    });
+  }
   async function render(){
     var c = document.getElementById('c'), m = document.getElementById('msg');
     if (!buf) { buf = b64(Android.docData()); }
@@ -54,8 +67,9 @@ var DV = (function(){
     try {
       await docx.renderAsync(buf, c, null, {
         className: 'docx', inWrapper: true, ignoreWidth: mode === 'flow', ignoreHeight: mode === 'flow', breakPages: mode === 'page',
-        ignoreLastRenderedPageBreak: true, renderHeaders: mode === 'page', renderFooters: mode === 'page', renderFootnotes: true, renderEndnotes: true
+        ignoreLastRenderedPageBreak: true, renderAltChunks: false, renderHeaders: mode === 'page', renderFooters: mode === 'page', renderFootnotes: true, renderEndnotes: true
       });
+      sanitizeTree(c);
       // the Symbol-font bullets have no glyph on the phone: show a plain bullet instead
       c.querySelectorAll('style').forEach(function(st){ st.textContent = st.textContent.replace(/content:\s*"[\uf000-\uf0ff]"/g, 'content:"\u2022"').replace(/font-family:\s*Symbol[^;}]*/gi, 'font-family:inherit'); });
       mk = null;
