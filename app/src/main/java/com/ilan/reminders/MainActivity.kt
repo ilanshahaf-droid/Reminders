@@ -983,7 +983,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v254") },
+        title = { Text("הגדרות · v255") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1186,16 +1186,52 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                 HorizontalDivider()
                 Text("גיבוי ושחזור", fontWeight = FontWeight.Bold)
                 val scopeB = rememberCoroutineScope()
-                val bkSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u ->
+                var bkHasPw by remember { mutableStateOf(Backup.hasPassword(ctx)) }
+                var pwDlg by remember { mutableStateOf(false) }
+                var restoreUri by remember { mutableStateOf<Uri?>(null) }
+                var restoreAsk by remember { mutableStateOf(false) }
+                val bkSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(if (Backup.hasPassword(ctx)) "application/octet-stream" else "application/zip")) { u ->
                     if (u != null) scopeB.launch { Toast.makeText(ctx, Backup.export(ctx, u), Toast.LENGTH_LONG).show() }
                 }
                 val bkLoad = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-                    if (u != null) scopeB.launch { Toast.makeText(ctx, Backup.restore(ctx, u), Toast.LENGTH_LONG).show() }
+                    if (u != null) scopeB.launch {
+                        val r = Backup.restore(ctx, u)
+                        if (r == Backup.NEED_PW) { restoreUri = u; restoreAsk = true } else Toast.makeText(ctx, r, Toast.LENGTH_LONG).show()
+                    }
                 }
                 Text("קובץ אחד עם התזכורות, הפתקים והמסמכים. אפשר לשמור אותו ב-Drive או ב-OneDrive דרך בורר הקבצים.", style = MaterialTheme.typography.bodySmall)
+                if (bkHasPw) Text("🔒 הגיבויים מוצפנים בסיסמה שלך. בלי הסיסמה אי אפשר לשחזר אותם.", style = MaterialTheme.typography.bodySmall)
+                else Text("⚠️ הגיבוי כרגע לא מוגן: כל מי שיש לו גישה לקובץ או לתיקייה (למשל ב-Drive) יכול לקרוא את התזכורות, הפתקים והמסמכים. מומלץ להגדיר סיסמת גיבוי.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                OutlinedButton(onClick = { pwDlg = true }) { Text(if (bkHasPw) "🔒 שינוי / הסרת סיסמת גיבוי" else "🔒 הגדרת סיסמת גיבוי") }
+                if (pwDlg) {
+                    var p1 by remember { mutableStateOf("") }
+                    var p2 by remember { mutableStateOf("") }
+                    val ok = p1.length >= 6 && p1 == p2
+                    AlertDialog(onDismissRequest = { pwDlg = false }, title = { Text("סיסמת גיבוי") },
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("הסיסמה מצפינה את הגיבוי (גם את הגיבוי היומי בתיקייה). היא נשמרת במכשיר בצורה מוצפנת כדי שהגיבוי היומי ירוץ לבד.", fontSize = 13.sp)
+                            Text("אם תשכח אותה, גיבוי מוצפן לא ניתן לשחזור. רשום אותה במקום בטוח. גיבויים ישנים נשארים עם הסיסמה שהייתה בזמן יצירתם.", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                            OutlinedTextField(p1, { p1 = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("סיסמה חדשה (לפחות 6 תווים)") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                            OutlinedTextField(p2, { p2 = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("הקלד שוב") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        } },
+                        confirmButton = { TextButton(enabled = ok, onClick = { Backup.setPassword(ctx, p1); bkHasPw = true; pwDlg = false
+                            if (Backup.autoFolder(ctx) != null) scopeB.launch { Toast.makeText(ctx, Backup.runAuto(ctx), Toast.LENGTH_LONG).show() } }) { Text("שמור") } },
+                        dismissButton = { Row { if (bkHasPw) TextButton({ Backup.setPassword(ctx, null); bkHasPw = false; pwDlg = false }) { Text("הסר סיסמה") }; TextButton({ pwDlg = false }) { Text("ביטול") } } })
+                }
+                if (restoreAsk && restoreUri != null) {
+                    var rp by remember { mutableStateOf("") }
+                    AlertDialog(onDismissRequest = { restoreAsk = false }, title = { Text("גיבוי מוצפן") },
+                        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("הקלד את הסיסמה שהייתה בזמן יצירת הגיבוי.", fontSize = 13.sp)
+                            OutlinedTextField(rp, { rp = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("סיסמה") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                        } },
+                        confirmButton = { TextButton(enabled = rp.isNotEmpty(), onClick = { val u = restoreUri!!; restoreAsk = false
+                            scopeB.launch { val r = Backup.restore(ctx, u, rp); if (r == Backup.NEED_PW) { Toast.makeText(ctx, Backup.BAD_PW, Toast.LENGTH_LONG).show(); restoreAsk = true } else Toast.makeText(ctx, r, Toast.LENGTH_LONG).show() } }) { Text("שחזר") } },
+                        dismissButton = { TextButton({ restoreAsk = false }) { Text("ביטול") } })
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = {
-                        bkSave.launch("סדר יום גיבוי " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".zip")
+                        bkSave.launch("סדר יום גיבוי " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + Backup.ext(ctx))
                     }) { Text("💾 גיבוי") }
                     OutlinedButton(onClick = { bkLoad.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("♻️ שחזור") }
                 }
