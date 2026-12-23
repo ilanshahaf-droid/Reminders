@@ -27,6 +27,16 @@ class App : Application() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).deleteNotificationChannel("reminders_v1")
         Secure.migrate(this)
+        // keep the stack trace of a crash on the phone (no secrets in it) so it can be read in Settings and sent for a fix
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                val sw = java.io.StringWriter(); e.printStackTrace(java.io.PrintWriter(sw))
+                getSharedPreferences("crash", MODE_PRIVATE).edit().putString("last",
+                    java.text.SimpleDateFormat("d/M/yyyy HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + " [" + t.name + "]\n" + sw.toString().take(6000)).commit()
+            }
+            prev?.uncaughtException(t, e)
+        }
         runCatching { Sync.ensurePeriodic(this) }
         Thread { runCatching { EventNotify.run(this) } }.start()
     }

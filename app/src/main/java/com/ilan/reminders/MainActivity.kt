@@ -983,7 +983,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v257") },
+        title = { Text("הגדרות · v258") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1058,6 +1058,19 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                     }
                 }
                 HorizontalDivider()
+                run {
+                    val cp = ctx.getSharedPreferences("crash", Context.MODE_PRIVATE)
+                    var crash by remember { mutableStateOf(cp.getString("last", null)) }
+                    crash?.let { txt ->
+                        Text("הקריסה האחרונה", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                        Text(txt.take(700), fontSize = 11.sp, style = MaterialTheme.typography.bodySmall)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton({ (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("crash", txt)); Toast.makeText(ctx, "הועתק", Toast.LENGTH_SHORT).show() }) { Text("העתק") }
+                            TextButton({ cp.edit().remove("last").apply(); crash = null }) { Text("נקה") }
+                        }
+                    }
+                    HorizontalDivider()
+                }
                 Text("פרטיות", fontWeight = FontWeight.Bold)
                 var hideLock by remember { mutableStateOf(Privacy.hideOnLock(ctx)) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
