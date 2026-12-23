@@ -983,7 +983,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v256") },
+        title = { Text("הגדרות · v257") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1233,7 +1233,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                     Button(onClick = {
                         bkSave.launch("סדר יום גיבוי " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + Backup.ext(ctx))
                     }) { Text("💾 גיבוי") }
-                    OutlinedButton(onClick = { bkLoad.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("♻️ שחזור") }
+                    OutlinedButton(onClick = { bkLoad.launch(arrayOf("*/*")) }) { Text("♻️ שחזור") }
                 }
                 var autoDir by remember { mutableStateOf(Backup.autoFolder(ctx)) }
                 var autoAt by remember { mutableLongStateOf(Backup.autoLast(ctx)) }
