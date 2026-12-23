@@ -1290,6 +1290,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                 WebView(c).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
+                    harden()
                     settings.domStorageEnabled = true
                     addJavascriptInterface(
                         EditorBridge(
@@ -1338,6 +1339,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                 WebView(c).apply {
                     setBackgroundColor(android.graphics.Color.WHITE)
                     settings.javaScriptEnabled = true
+                    harden()
                     settings.domStorageEnabled = true
                     settings.useWideViewPort = true
                     settings.setSupportZoom(true); settings.builtInZoomControls = true; settings.displayZoomControls = false
@@ -1488,6 +1490,7 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                 WebView(c).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
+                    harden()
                     settings.domStorageEnabled = true
                     addJavascriptInterface(
                         PdfBridge(
@@ -1628,6 +1631,7 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                 WebView(c).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
+                    harden()
                     settings.domStorageEnabled = true
                     addJavascriptInterface(
                         PdfBridge(
@@ -1764,6 +1768,7 @@ fun SlideScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                 WebView(c).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
+                    harden()
                     settings.domStorageEnabled = true
                     addJavascriptInterface(
                         PdfBridge(
@@ -1853,6 +1858,7 @@ fun PdfJobRunner(spec: PdfJobSpec, onResult: (String) -> Unit, onFail: (String) 
             AndroidView(modifier = Modifier.size(1.dp), factory = { c ->
                 WebView(c).apply {
                     settings.javaScriptEnabled = true
+                    harden()
                     addJavascriptInterface(
                         PdfToolsBridge(
                             data = { "" }, blobs = spec.blobs,
@@ -1915,6 +1921,7 @@ fun PdfOrganizerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                 WebView(c).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
+                    harden()
                     addJavascriptInterface(
                         PdfToolsBridge(
                             data = { initial }, blobs = emptyList(),

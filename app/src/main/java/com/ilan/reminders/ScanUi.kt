@@ -70,6 +70,7 @@ fun ScanEditorScreen(shots: List<ByteArray>, dark: Boolean, onClose: () -> Unit,
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { c ->
                 WebView(c).apply {
                     settings.javaScriptEnabled = true
+                    harden()
                     addJavascriptInterface(
                         ScanBridge(
                             shots,

@@ -16,11 +16,29 @@ import org.json.JSONObject
 
 /** Open reminders for "אנשי הקשר שלי" (its contact page shows the ones that mention the contact). content://com.ilan.reminders.tasks/open */
 class OpenTasksProvider : ContentProvider() {
+    private companion object {
+        /** SHA-256 of the signing certificate of com.ilan.contacts */
+        const val CONTACTS_CERT = "650659449FB89ED38E93E2518ECE52AC57DE894A1D12A917CC0C62EF67670133"
+    }
     override fun onCreate() = true
     override fun getType(uri: Uri): String? = null
 
+    /** the caller must be "אנשי הקשר שלי": package name AND its signing certificate (pinned SHA-256) */
+    private fun checkCaller() {
+        val pkg = callingPackage ?: throw SecurityException("not allowed")
+        if (pkg != "com.ilan.contacts") throw SecurityException("not allowed")
+        val pm = context!!.packageManager
+        val certs = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 28) pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+                ?.apkContentsSigners?.map { it.toByteArray() }.orEmpty()
+            else @Suppress("DEPRECATION") pm.getPackageInfo(pkg, android.content.pm.PackageManager.GET_SIGNATURES).signatures.map { it.toByteArray() }
+        }.getOrDefault(emptyList())
+        val ok = certs.any { java.security.MessageDigest.getInstance("SHA-256").digest(it).joinToString("") { b -> "%02X".format(b) } == CONTACTS_CERT }
+        if (!ok) throw SecurityException("not allowed")
+    }
+
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor? {
-        if (callingPackage != "com.ilan.contacts") throw SecurityException("not allowed")
+        checkCaller()
         val c = context!!.applicationContext
         if (uri.pathSegments.firstOrNull() == "supa") {      // Supabase sign-in shared with "אנשי הקשר שלי"
             val cur = MatrixCursor(arrayOf("url", "key", "token"))
@@ -41,7 +59,11 @@ class OpenTasksProvider : ContentProvider() {
 
 /** "אנשי הקשר שלי" says the list of calls to return changed -> refresh it on the watch */
 class CallsChangedReceiver : BroadcastReceiver() {
-    override fun onReceive(c: Context, i: Intent) { ContactsLink.pushCalls(c) }
+    override fun onReceive(c: Context, i: Intent) {
+        // Android 14+: the sender package is known; anybody but "אנשי הקשר שלי" is ignored
+        if (android.os.Build.VERSION.SDK_INT >= 34) { val from = sentFromPackage; if (from != null && from != "com.ilan.contacts" && from != c.packageName) return }
+        ContactsLink.pushCalls(c)
+    }
 }
 
 object ContactsLink {

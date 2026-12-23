@@ -25,6 +25,11 @@ jobs:
         with:
           name: reminders-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      # hardened build (R8 + resource shrinking, not debuggable, no Log). A failure here must not block the normal debug build / publish.
+      - name: Build release APK (shrunk, not debuggable)
+        id: rel
+        continue-on-error: true
+        run: gradle :app:assembleRelease --no-daemon
       - name: Build watch app
         id: wear
         continue-on-error: true
@@ -43,6 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           FILES="app/build/outputs/apk/debug/app-debug.apk"
+          [ -f app/build/outputs/apk/release/app-release.apk ] && FILES="$FILES app/build/outputs/apk/release/app-release.apk"
           [ -f wear/build/outputs/apk/debug/wear-debug.apk ] && FILES="$FILES wear/build/outputs/apk/debug/wear-debug.apk"
           [ -f watchface/build/outputs/apk/debug/watchface-debug.apk ] && FILES="$FILES watchface/build/outputs/apk/debug/watchface-debug.apk"
           gh release delete latest --cleanup-tag -y || true

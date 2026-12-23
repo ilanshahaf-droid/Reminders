@@ -850,6 +850,7 @@ fun NoteEditorScreen(note: Note, categories: List<Category>, dark: Boolean, onCl
                 WebView(c).apply {
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
+                    harden()
                     settings.domStorageEnabled = true
                     addJavascriptInterface(
                         EditorBridge(

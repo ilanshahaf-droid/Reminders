@@ -13,8 +13,8 @@ import java.net.URL
 /** Hebrew-capable text recognition of a picture through the Gemini API (the key is the user's own, kept in the app prefs) */
 object GeminiOcr {
     var lastError = ""
-    fun key(c: Context) = c.getSharedPreferences("app", Context.MODE_PRIVATE).getString("geminiKey", "").orEmpty()
-    fun setKey(c: Context, k: String) { c.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("geminiKey", k.trim()).apply() }
+    fun key(c: Context) = Secure.get(c.getSharedPreferences("app", Context.MODE_PRIVATE), "geminiKey")
+    fun setKey(c: Context, k: String) { c.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("geminiKey", Secure.enc(k.trim())).apply() }
 
     /** the transcribed text, or null (see [lastError]) */
     suspend fun transcribe(c: Context, uri: Uri): String? = withContext(Dispatchers.IO) {

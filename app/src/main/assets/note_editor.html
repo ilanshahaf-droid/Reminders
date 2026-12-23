@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src file: blob: data: 'unsafe-inline' 'unsafe-eval'; connect-src file: blob: data:; img-src file: blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
 html,body{margin:0;height:100%;background:transparent;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
@@ -81,7 +81,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:system-ui,-app
 
   function clean(html){
     var d = new DOMParser().parseFromString('<body>' + (html || '') + '</body>', 'text/html');
-    d.body.querySelectorAll('script,style,iframe,object,embed,link,meta,form,input,textarea,button,svg').forEach(function(n){ n.remove(); });
+    d.body.querySelectorAll('script,style,iframe,object,embed,link,meta,base,form,input,textarea,button,svg').forEach(function(n){ n.remove(); });
     d.body.querySelectorAll('img').forEach(function(n){
       if(!/^data:image\/(png|jpeg|webp|gif);base64,/i.test(n.getAttribute('src') || '')) n.remove();
       else n.removeAttribute('class');
@@ -89,7 +89,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:system-ui,-app
     d.body.querySelectorAll('*').forEach(function(n){
       Array.prototype.slice.call(n.attributes).forEach(function(a){
         var k = a.name.toLowerCase(), v = String(a.value);
-        if(k.indexOf('on') === 0 || /javascript:/i.test(v)) n.removeAttribute(a.name);
+        if(k.indexOf('on') === 0 || /(javascript|vbscript):/i.test(v.replace(/[\s\u0000-\u001f]/g, '')) || ((k === 'href' || k === 'src' || k === 'xlink:href') && /^\s*data:/i.test(v) && n.tagName !== 'IMG')) n.removeAttribute(a.name);
       });
     });
     return d.body.innerHTML;

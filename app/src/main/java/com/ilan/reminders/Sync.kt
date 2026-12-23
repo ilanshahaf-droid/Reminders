@@ -32,7 +32,7 @@ object Sync {
     fun save(c: Context, url: String, key: String, email: String, pass: String) {
         prefs(c).edit()
             .putString("url", url.trim().trimEnd('/')).putString("key", key.trim())
-            .putString("email", email.trim()).putString("pass", pass).apply()
+            .putString("email", email.trim()).putString("pass", Secure.enc(pass)).apply()
         ensurePeriodic(c)
     }
 
@@ -79,7 +79,7 @@ object Sync {
 
     /** Opens Google sign-in through Supabase (PKCE). The browser returns to com.ilan.reminders://auth?code=... */
     fun startGoogle(c: Context, url: String, key: String) {
-        save(c, url, key, prefs(c).getString("email", "") ?: "", prefs(c).getString("pass", "") ?: "")
+        save(c, url, key, prefs(c).getString("email", "") ?: "", Secure.get(prefs(c), "pass"))
         val verifier = b64url(java.security.SecureRandom().let { r -> ByteArray(48).also { r.nextBytes(it) } })
         val challenge = b64url(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()))
         prefs(c).edit().putString("verifier", verifier).apply()
@@ -103,7 +103,7 @@ object Sync {
             )
             if (r.first !in 200..299) error("התחברות עם Google נכשלה (${r.first}) ${r.second.take(120)}")
             val j = JSONObject(r.second)
-            p.edit().putString("refresh", j.getString("refresh_token")).remove("verifier")
+            p.edit().putString("refresh", Secure.enc(j.getString("refresh_token"))).remove("verifier")
                 .putString("account", j.optJSONObject("user")?.optString("email") ?: "").apply()
             ensurePeriodic(c)
             "ok"
@@ -408,14 +408,14 @@ object Sync {
             val p = prefs(c)
             val base = p.getString("url", "")!!
             val key = p.getString("key", "")!!
-            val refresh = p.getString("refresh", "") ?: ""
+            val refresh = Secure.get(p, "refresh")
             val login = if (refresh.isNotBlank()) http("POST", "$base/auth/v1/token?grant_type=refresh_token",
                 mapOf("apikey" to key, "Content-Type" to "application/json"), JSONObject().put("refresh_token", refresh).toString())
             else http("POST", "$base/auth/v1/token?grant_type=password", mapOf("apikey" to key, "Content-Type" to "application/json"),
-                JSONObject().put("email", p.getString("email", "")).put("password", p.getString("pass", "")).toString())
+                JSONObject().put("email", p.getString("email", "")).put("password", Secure.get(p, "pass")).toString())
             if (login.first !in 200..299) return@withLock null
             val lj = JSONObject(login.second)
-            if (refresh.isNotBlank()) lj.optString("refresh_token").takeIf { it.isNotBlank() }?.let { p.edit().putString("refresh", it).apply() }
+            if (refresh.isNotBlank()) lj.optString("refresh_token").takeIf { it.isNotBlank() }?.let { p.edit().putString("refresh", Secure.enc(it)).apply() }
             Triple(base, key, lj.getString("access_token"))
         }.getOrNull()
     } }
@@ -426,7 +426,7 @@ object Sync {
             if (!configured(c)) return@withLock "חסרים פרטי חיבור"
             val base = p.getString("url", "")!!
             val key = p.getString("key", "")!!
-            val refresh = p.getString("refresh", "") ?: ""
+            val refresh = Secure.get(p, "refresh")
             val login = if (refresh.isNotBlank()) http(
                 "POST", "$base/auth/v1/token?grant_type=refresh_token",
                 mapOf("apikey" to key, "Content-Type" to "application/json"),
@@ -434,7 +434,7 @@ object Sync {
             ) else http(
                 "POST", "$base/auth/v1/token?grant_type=password",
                 mapOf("apikey" to key, "Content-Type" to "application/json"),
-                JSONObject().put("email", p.getString("email", "")).put("password", p.getString("pass", "")).toString()
+                JSONObject().put("email", p.getString("email", "")).put("password", Secure.get(p, "pass")).toString()
             )
             if (login.first !in 200..299) {
                 if (refresh.isNotBlank()) {
@@ -444,7 +444,7 @@ object Sync {
                 error("התחברות נכשלה (${login.first}). בדוק אימייל וסיסמה")
             }
             val lj = JSONObject(login.second)
-            if (refresh.isNotBlank()) lj.optString("refresh_token").takeIf { it.isNotBlank() }?.let { p.edit().putString("refresh", it).apply() }
+            if (refresh.isNotBlank()) lj.optString("refresh_token").takeIf { it.isNotBlank() }?.let { p.edit().putString("refresh", Secure.enc(it)).apply() }
             val token = lj.getString("access_token")
             val h = mapOf("apikey" to key, "Authorization" to "Bearer $token", "Content-Type" to "application/json")
             val dao = AppDb.get(c).dao()

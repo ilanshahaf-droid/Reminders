@@ -26,7 +26,7 @@ fun SyncDialog(onDismiss: () -> Unit) {
     var url by remember { mutableStateOf(p.getString("url", "") ?: "") }
     var key by remember { mutableStateOf(p.getString("key", "") ?: "") }
     var email by remember { mutableStateOf(p.getString("email", "") ?: "") }
-    var pass by remember { mutableStateOf(p.getString("pass", "") ?: "") }
+    var pass by remember { mutableStateOf(Secure.get(p, "pass")) }
     var status by remember { mutableStateOf(p.getString("status", "") ?: "") }
     var busy by remember { mutableStateOf(false) }
     var showPw by remember { mutableStateOf(false) }

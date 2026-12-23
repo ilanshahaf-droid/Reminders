@@ -42,6 +42,25 @@ android {
         }
     }
 
+    // release: R8 shrinking + resource shrinking. It is signed with the SAME fixed key as the debug builds on purpose: another key would make Android
+    // refuse to install it over the installed app (the user would have to uninstall and lose the data). Pass -PreleaseKeystore=... (+ passwords) to use another key.
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            val ks = (findProperty("releaseKeystore") as String?)?.let { file(it) }
+            signingConfig = if (ks != null && ks.exists()) signingConfigs.create("release") {
+                storeFile = ks
+                storePassword = findProperty("releaseStorePassword") as String?
+                keyAlias = findProperty("releaseKeyAlias") as String?
+                keyPassword = findProperty("releaseKeyPassword") as String?
+                enableV2Signing = true; enableV3Signing = true
+            } else signingConfigs.getByName("debug").also { it.enableV2Signing = true; it.enableV3Signing = true }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

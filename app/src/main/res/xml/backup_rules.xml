@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older (fullBackupContent): same policy as data_extraction_rules.xml -->
+<full-backup-content>
+    <exclude domain="database" path="." />
+    <exclude domain="file" path="." />
+    <exclude domain="external" path="." />
+    <exclude domain="sharedpref" path="sync.xml" />
+    <exclude domain="sharedpref" path="gcal.xml" />
+    <exclude domain="sharedpref" path="app.xml" />
+    <exclude domain="sharedpref" path="docs.xml" />
+    <exclude domain="sharedpref" path="hub.xml" />
+    <exclude domain="sharedpref" path="transcribe.xml" />
+</full-backup-content>
