@@ -340,7 +340,6 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
             // ---- top bar ----
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
                 TabSwitch("diary", onReminders, onNotes, onDocs)
-                Text("יומן", Modifier.padding(horizontal = 18.dp), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box {
                         IconButton({ menuNav = true }, Modifier.size(44.dp)) { Icon(Icons.Default.Menu, "תפריט", tint = MaterialTheme.colorScheme.onSurface) }
