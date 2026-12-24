@@ -117,9 +117,25 @@ object Docs {
     fun deleteDoc(c: Context, f: File) {
         val dest = File(trashDir(c), System.currentTimeMillis().toString() + "__" + f.name)
         if (!f.renameTo(dest)) { f.copyTo(dest, true); f.delete() }
-        Sync.markDocGone(c, f.name); setFav(c, f.name, false); unlink(c, f.name); moveSource(c, f.name, null)
+        Sync.markDocGone(c, f.name); setFav(c, f.name, false); unlink(c, f.name); moveSource(c, f.name, null); dropHistory(c, f)
         openedMap(c).let { it.remove(f.name); saveOpened(c, it) }
     }
+
+    // ---- version history: the last 10 saved versions (at most one per 2 minutes), encrypted like the documents ----
+    private fun histDir(c: Context, f: File) = File(c.filesDir, "docs_hist/" + f.name)
+    fun snapshot(c: Context, f: File, force: Boolean = false) {
+        runCatching {
+            if (!f.exists() || f.length() == 0L) return
+            val d = histDir(c, f).apply { mkdirs() }
+            val old = d.listFiles()?.sortedByDescending { it.name } ?: emptyList()
+            val last = old.firstOrNull()?.name?.substringBefore('.')?.toLongOrNull() ?: 0L
+            if (!force && System.currentTimeMillis() - last < 120_000L) return
+            File(d, System.currentTimeMillis().toString() + ".docx").docWrite(f.docBytes())
+            old.drop(9).forEach { it.delete() }
+        }
+    }
+    fun versions(c: Context, f: File): List<File> = histDir(c, f).listFiles()?.sortedByDescending { it.name } ?: emptyList()
+    fun dropHistory(c: Context, f: File) { runCatching { histDir(c, f).deleteRecursively() } }
 
     /** Puts a document back. It gets a new modified time so the sync treats it as newer than the cloud's "deleted" mark. */
     fun restore(c: Context, t: Trashed): File {
@@ -1040,6 +1056,7 @@ fun FullscreenExit(fs: androidx.compose.runtime.MutableState<Boolean>) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: Boolean = false, onPdfCreated: (File) -> Unit = {}, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -1091,10 +1108,11 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
         val n = Docs.clean(title.ifBlank { "מסמך" })
         val out = Docs.unique(ctx, n, "pdf")
         // the editor's own WebView is as narrow as the phone, so printing it gives a narrow, enlarged column: print the document in a separate WebView that lays out on the paper width
-        w.evaluateJavascript("(function(){var e=document.querySelector('.ne-ed');return e?e.innerHTML:''})()") { raw ->
+        w.evaluateJavascript("(function(){var e=document.querySelector('.ne-ed');return e?(window.DocRibbon?DocRibbon.cleanHtml(e.innerHTML):e.innerHTML):''})()") { raw ->
             val body = runCatching { org.json.JSONTokener(raw).nextValue() as? String }.getOrNull().orEmpty()
             if (body.isBlank()) { Toast.makeText(ctx, "אין תוכן להמרה", Toast.LENGTH_SHORT).show(); return@evaluateJavascript }
             val css = "html,body{margin:0;padding:0;background:#fff;color:#000}body{direction:rtl;font-family:Arial,'Noto Sans Hebrew',sans-serif;font-size:16px;line-height:1.5;text-align:start;word-break:break-word}" +
+                "hr.pb{border:0;height:0;margin:0;page-break-after:always}hr.cb{display:none}sub{vertical-align:sub;font-size:smaller}sup{vertical-align:super;font-size:smaller}[dir=rtl]{direction:rtl;unicode-bidi:isolate}[dir=ltr]{direction:ltr;unicode-bidi:isolate}table[data-nb] td,table[data-nb] th{border-color:transparent}" +
                 "p,h1,h2,h3,li,td,th{unicode-bidi:plaintext;text-align:start}p{margin:0 0 6px}ul,ol{margin:4px 0;padding-inline-start:26px}" +
                 "img{max-width:100%;height:auto}table{border-collapse:collapse;margin:8px 0;width:100%}td,th{border:1px solid #8a8fa3;padding:4px 7px;vertical-align:top;overflow-wrap:anywhere}th{font-weight:700}td p,th p{margin:0}" +
                 "font[size=\"1\"]{font-size:13px}font[size=\"2\"]{font-size:15px}font[size=\"3\"]{font-size:18px}font[size=\"4\"]{font-size:21px}font[size=\"5\"]{font-size:26px}font[size=\"6\"]{font-size:32px}font[size=\"7\"]{font-size:40px}"
@@ -1144,6 +1162,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
             val t = File(Docs.dir(ctx), "$wanted.docx")
             if (!t.exists() && f.renameTo(t)) { Sync.markDocGone(ctx, f.name); Docs.renameFav(ctx, f.name, t.name); Docs.renameLink(ctx, f.name, t.name); f = t }
         }
+        if (f.exists()) Docs.snapshot(ctx, f)
         val tmp = File(f.parentFile, f.name + ".tmp")
         tmp.docWrite(bytes)
         if (!tmp.renameTo(f)) { f.docWrite(bytes); tmp.delete() }
@@ -1183,6 +1202,45 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
             web.value?.evaluateJavascript("NE.view('" + (if (pageView) "page" else "phone") + "')", null)
         }
     }
+    var versionsDlg by remember { mutableStateOf(false) }
+    val photoFile = remember { File(File(ctx.cacheDir, "share").apply { mkdirs() }, "docphoto.jpg") }
+    var photoEnhance by remember { mutableStateOf(false) }
+    val photoCam = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        if (ok && photoFile.exists() && photoFile.length() > 0) scope.launch {
+            val url = withContext(Dispatchers.IO) { photoDataUrl(photoFile) }
+            photoFile.delete()
+            if (url == null) Toast.makeText(ctx, "התמונה לא נטענה", Toast.LENGTH_SHORT).show()
+            else web.value?.evaluateJavascript("NE.photo(${JSONObject.quote(url)}, $photoEnhance)", null)
+        }
+    }
+    /** runs a command of the editor's own menus (they live in the editing view, so leave the reading view first) */
+    fun inEdit(js: String) {
+        if (reading) { reading = false; reader.stop(); scope.launch { delay(300); web.value?.evaluateJavascript(js, null) } }
+        else web.value?.evaluateJavascript(js, null)
+    }
+    fun handleAct(a: String) {
+        when (a) {
+            "read" -> readAloud()
+            "view:page" -> { pageView = true; Docs.setPageView(ctx, true) }
+            "view:phone" -> { pageView = false; Docs.setPageView(ctx, false) }
+            "camera", "scan" -> {
+                if (reading) { reading = false; reader.stop() }
+                photoEnhance = a == "scan"
+                runCatching { photoFile.delete(); photoCam.launch(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", photoFile)) }
+                    .onFailure { Toast.makeText(ctx, "המצלמה לא זמינה", Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+    fun launchVoice() {
+        val ok = runCatching {
+            voiceDoc.launch(
+                Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "he-IL")
+            )
+        }.isSuccess
+        if (!ok) Toast.makeText(ctx, "הקלדה קולית לא זמינה", Toast.LENGTH_SHORT).show()
+    }
 
     Column(Modifier.fillMaxSize().background(cs.surface).statusBarsPadding().navigationBarsPadding().imePadding()) {
         FullscreenExit(fs)
@@ -1201,60 +1259,56 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                 }.isSuccess
                 if (!ok) Toast.makeText(ctx, "הקלדה קולית לא זמינה", Toast.LENGTH_SHORT).show()
             }) { Text("🎤", fontSize = 20.sp) }
+            if (!reading) {
+                IconButton({ requestSave(false); Toast.makeText(ctx, "נשמר", Toast.LENGTH_SHORT).show() }) { Text("💾", fontSize = 19.sp) }
+                IconButton({ finding = !finding; if (!finding) { findQ = ""; web.value?.clearMatches() } }) { Icon(Icons.Default.Search, "חיפוש") }
+            }
             IconButton({ fs.value = true }) { Text("⛶", fontSize = 20.sp) }
-            Box {
-                IconButton({ moreMenu = true }) { Icon(Icons.Default.MoreVert, "עוד") }
-                DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
-                    DropdownMenuItem(text = { Text(if (pageView) "📱 תצוגה מותאמת לטלפון" else "📄 תצוגת עמוד (כמו Word)") }, onClick = {
-                        moreMenu = false; pageView = !pageView; Docs.setPageView(ctx, pageView)
-                    })
-                    DropdownMenuItem(text = { Text(if (reader.state != 0) "⏹ עצור הקראה" else "🔊 הקרא את המסמך") }, onClick = { moreMenu = false; readAloud() })
-                    if (reading) {
-                        DropdownMenuItem(text = { Text("➕ הגדל טקסט") }, onClick = { dv.value?.evaluateJavascript("DV.zoom(1.15)", null) })
-                        DropdownMenuItem(text = { Text("➖ הקטן טקסט") }, onClick = { dv.value?.evaluateJavascript("DV.zoom(0.87)", null) })
-                    } else if (pageView) {
-                        DropdownMenuItem(text = { Text("➕ הגדל תצוגה") }, onClick = { web.value?.evaluateJavascript("NE.zoom(1.25)", null) })
-                        DropdownMenuItem(text = { Text("➖ הקטן תצוגה") }, onClick = { web.value?.evaluateJavascript("NE.zoom(0.8)", null) })
-                    }
-                    DropdownMenuItem(text = { Text("🔍 חיפוש במסמך") }, onClick = { moreMenu = false; finding = true })
-                    DropdownMenuItem(text = { Text("📋 קטעי טקסט") }, onClick = { moreMenu = false; snipDlg = true })
-                    HorizontalDivider()
-                    DropdownMenuItem(text = { Text("💾 שמירה בשם…") }, onClick = {
-                        moreMenu = false
+            IconButton({ moreMenu = true }) { Icon(Icons.Default.MoreVert, "עוד") }
+        }
+        if (moreMenu) ModalBottomSheet(onDismissRequest = { moreMenu = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
+                fun done(a: () -> Unit) { moreMenu = false; a() }
+                SheetRow("📤", "שתף") { done { scope.launch { requestSave(false); delay(1200); cur?.let { Docs.share(ctx, it) } } } }
+                SheetRow("📄", "שמור כ-PDF (בלשונית מסמכים)") { done { exportPdf(false) } }
+                SheetRow("💾", "שמור") { done { requestSave(false); Toast.makeText(ctx, "נשמר", Toast.LENGTH_SHORT).show() } }
+                SheetRow("📝", "שמור בשם…") {
+                    done {
                         scope.launch {
                             requestSave(false); delay(1500)
                             if (cur?.exists() == true) showSaveAs = true else Toast.makeText(ctx, "אין עדיין מה לשמור", Toast.LENGTH_SHORT).show()
                         }
-                    })
-                    key(linkTick) {
-                        if (cur?.let { Docs.isLinked(ctx, it) } != true) DropdownMenuItem(text = { Text("☁️ שמור ב-Drive / OneDrive") }, onClick = {
-                            moreMenu = false
+                    }
+                }
+                key(linkTick) {
+                    if (cur?.let { Docs.isLinked(ctx, it) } != true) SheetRow("☁️", "שמור ב-Drive / OneDrive") {
+                        done {
                             scope.launch {
                                 requestSave(false); delay(1500)
                                 val f = cur
                                 if (f == null || !f.exists()) Toast.makeText(ctx, "אין עדיין מה לשמור", Toast.LENGTH_SHORT).show()
                                 else cloudSave.launch(cloudCreateIntent(f))
                             }
-                        }) else DropdownMenuItem(text = { Text("☁️ מקושר לענן – נשמר אוטומטית") }, onClick = { moreMenu = false })
-                    }
-                    DropdownMenuItem(text = { Text("📤 שתף כקובץ Word") }, onClick = {
-                        moreMenu = false
-                        scope.launch {
-                            requestSave(false); delay(1200)
-                            cur?.let { Docs.share(ctx, it) }
                         }
-                    })
-                    DropdownMenuItem(text = { Text("📄 שמור כ-PDF (בלשונית מסמכים)") }, onClick = { moreMenu = false; exportPdf(false) })
-                    DropdownMenuItem(text = { Text("🖨 הדפסה") }, onClick = {
-                        moreMenu = false
+                    } else SheetRow("☁️", "מקושר לענן – נשמר אוטומטית") { done { } }
+                }
+                SheetRow("🔊", if (reader.state != 0) "עצור הקראה" else "קרא בקול רם") { done { readAloud() } }
+                SheetRow("☰", "כותרות") { done { inEdit("NE.outline()") } }
+                SheetRow("🕘", "היסטוריית גרסאות", enabled = cur?.exists() == true) { done { versionsDlg = true } }
+                SheetRow("🖨", "הדפסה") {
+                    done {
                         web.value?.let {
                             val pm = ctx.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager
                             val n = title.ifBlank { "מסמך" }
                             pm.print(n, it.createPrintDocumentAdapter(n), null)
                         }
-                    })
-                    if (cur?.exists() == true) { HorizontalDivider(); DropdownMenuItem(text = { Text("🗑 מחק את הקובץ", color = cs.error) }, onClick = { moreMenu = false; delAsk = true }) }
+                    }
                 }
+                SheetRow("🎤", "הכתבה") { done { if (reading) reading = false; launchVoice() } }
+                SheetRow("🔢", "ספירת מילים") { done { inEdit("NE.wordCount()") } }
+                SheetRow("📋", "קטעי טקסט") { done { snipDlg = true } }
+                SheetRow("⚙️", "הגדרות עורך") { done { inEdit("NE.settings()") } }
+                if (cur?.exists() == true) { HorizontalDivider(); SheetRow("🗑", "מחק את הקובץ", color = cs.error) { done { delAsk = true } } }
             }
         }
         if (snipDlg) SnippetsDialog(onInsert = { t -> web.value?.evaluateJavascript("NE.insert(${org.json.JSONObject.quote(t + " ")})", null) }, onDismiss = { snipDlg = false })
@@ -1304,6 +1358,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                             onChanged = { h, t -> plain = t; hasImg = h.contains("<img"); if (loaded) edited = true },
                             onToast = { m -> Toast.makeText(ctx, m, Toast.LENGTH_SHORT).show() },
                             docData = { initial },
+                            onAct = { a -> handleAct(a) },
                             onDocOpened = { loaded = true; edited = false },
                             onDocSaved = { b64 ->
                                 runCatching { write(b64) }.onFailure {
@@ -1362,9 +1417,73 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
             },
             onRelease = { dvReady = false; it.destroy() }
         )
+        if (reading && !fs.value) Surface(
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp),
+            shape = RoundedCornerShape(32.dp), color = cs.surface, shadowElevation = 10.dp, tonalElevation = 2.dp
+        ) {
+            Row(Modifier.padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ cur?.let { Docs.share(ctx, it) } }) { Text("📤", fontSize = 20.sp) }
+                IconButton({ inEdit("NE.newComment()") }) { Text("💬", fontSize = 20.sp) }
+                IconButton({ readAloud() }) { Text(if (reader.state != 0) "⏹" else "🔊", fontSize = 20.sp) }
+                IconButton({ handleAct("scan") }) { Text("📷", fontSize = 20.sp) }
+            }
+        }
+        }
+        if (versionsDlg) cur?.let { f ->
+            val vs = remember(versionsDlg) { Docs.versions(ctx, f) }
+            AlertDialog(
+                onDismissRequest = { versionsDlg = false }, title = { Text("היסטוריית גרסאות") },
+                text = {
+                    if (vs.isEmpty()) Text("עדיין אין גרסאות קודמות. גרסה נשמרת לפני כל שמירה שיש בה שינוי (לכל היותר אחת ל-2 דקות), ונשמרות 10 האחרונות.")
+                    else Column(Modifier.verticalScroll(rememberScrollState())) {
+                        vs.forEach { v ->
+                            val t = v.name.substringBefore('.').toLongOrNull() ?: 0L
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(SimpleDateFormat("d.M.yyyy HH:mm", Locale("he")).format(Date(t)), Modifier.weight(1f))
+                                TextButton({
+                                    scope.launch {
+                                        edited = false
+                                        withContext(Dispatchers.IO) { Docs.snapshot(ctx, f, true); f.docWrite(v.docBytes()); f.setLastModified(System.currentTimeMillis()) }
+                                        Docs.push(ctx, f)
+                                        versionsDlg = false
+                                        Toast.makeText(ctx, "הגרסה שוחזרה – פתח את המסמך מחדש", Toast.LENGTH_LONG).show()
+                                        onClose()
+                                    }
+                                }) { Text("שחזר") }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton({ versionsDlg = false }) { Text("סגור") } }
+            )
         }
     }
 }
+
+@Composable
+private fun SheetRow(icon: String, label: String, enabled: Boolean = true, color: Color = Color.Unspecified, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(icon, fontSize = 20.sp, modifier = Modifier.width(38.dp))
+        Text(label, fontSize = 17.sp, color = if (enabled) color else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f), modifier = Modifier.weight(1f))
+    }
+}
+
+/** the photo as a data URL (rotated upright, at most ~2000 px) for the editor */
+private fun photoDataUrl(f: File): String? = runCatching {
+    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeFile(f.path, o)
+    var k = 1
+    while (maxOf(o.outWidth, o.outHeight) / k > 2000) k *= 2
+    val bm = android.graphics.BitmapFactory.decodeFile(f.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = k }) ?: return@runCatching null
+    val deg = when (android.media.ExifInterface(f.path).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) { 6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f }
+    val r = if (deg != 0f) android.graphics.Bitmap.createBitmap(bm, 0, 0, bm.width, bm.height, android.graphics.Matrix().apply { postRotate(deg) }, true) else bm
+    val out = java.io.ByteArrayOutputStream()
+    r.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, out)
+    "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+}.getOrNull()
 
 /** JS side of the faithful Word reader (docx_view.html). */
 internal class DocViewBridge(val data: () -> String, val onReady: () -> Unit, val onFailed: () -> Unit, val onMarked: () -> Unit = {}) {

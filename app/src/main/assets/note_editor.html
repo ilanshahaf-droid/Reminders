@@ -71,6 +71,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:system-ui,-app
 
 </style></head>
 <body><div id="app"></div>
+<script src="doc_ribbon.js"></script>
 <script>
 /* Rich note editor shared by the phone (WebView) and the web page. createNoteEditor(root, {onChange(html, text), theme}) */
 (function(g){
@@ -183,7 +184,7 @@ html,body{margin:0;height:100%;background:transparent;font-family:system-ui,-app
     root.appendChild(body); root.appendChild(bar);
 
     var timer = null;
-    function html(){ return ed.innerHTML.replace(/\sclass="sel"/g, ''); }
+    function html(){ var h = ed.innerHTML.replace(/\sclass="sel"/g, ''); return (g.DocRibbon && root.classList.contains('doc')) ? g.DocRibbon.cleanHtml(h) : h; }
     function changed(){
       if(!ed.textContent.trim() && !ed.querySelector('li,img,hr')) { if(ed.innerHTML !== '') ed.innerHTML = ''; }
       clearTimeout(timer);
@@ -436,7 +437,15 @@ html,body{margin:0;height:100%;background:transparent;font-family:system-ui,-app
       e.preventDefault(); document.execCommand('insertText', false, t.getData('text/plain')); changed();
     });
 
+    var api = {
+      root: root, ed: ed, body: body, cmd: cmd, changed: changed, saveSel: saveSel, restoreSel: restoreSel, applySize: applySize, shrink: shrink, putImage: putImage,
+      pickImage: pickImage, delImage: delImage, plainList: plainList, checklist: checklist, getHtml: html,
+      toast: function(m){ if(opts.onError) opts.onError(m); },
+      pageZoom: function(f){ var cur = parseFloat(root.style.getPropertyValue('--pz')) || 0.5; root.style.setProperty('--pz', String(Math.max(0.25, Math.min(2.5, cur * f)))); },
+      refit: function(){ var pw = parseFloat(root.style.getPropertyValue('--pw')) || 794; var w = Math.max(200, body.clientWidth - 16); root.style.setProperty('--pz', String(Math.min(1.2, w / pw))); }
+    };
     return {
+      api: api,
       el: ed,
       setHtml: function(h){ ed.innerHTML = clean(h); },
       getHtml: html,
@@ -444,12 +453,12 @@ html,body{margin:0;height:100%;background:transparent;font-family:system-ui,-app
       focus: function(){ ed.focus(); },
       flush: flush,
       setTheme: function(t){ root.setAttribute('data-theme', t); },
-      setDoc: function(on){ root.classList.toggle('doc', !!on); if(on){ try{ var v = parseFloat(localStorage.getItem('neDocFs')); if(v) ed.style.fontSize = v + 'px'; }catch(_){} } },
+      setDoc: function(on){ root.classList.toggle('doc', !!on); if(on && g.DocRibbon) g.DocRibbon.mount(api); if(on){ try{ var v = parseFloat(localStorage.getItem('neDocFs')); if(v) ed.style.fontSize = v + 'px'; }catch(_){} } },
       setView: function(mode){
         var page = mode === 'page';
         root.classList.toggle('page', page);
         if(page) ed.style.fontSize = ''; else { try{ var v = parseFloat(localStorage.getItem('neDocFs')); if(v && root.classList.contains('doc')) ed.style.fontSize = v + 'px'; }catch(_){} }
-        if(page){ var w = Math.max(200, body.clientWidth - 16); root.style.setProperty('--pz', String(Math.min(1.2, w / 794))); }
+        if(page){ api.refit(); }
         else root.style.removeProperty('--pz');
       },
       pageZoom: function(f){
@@ -487,7 +496,16 @@ window.NE = {
   },
   hasCaret: function(){ var ed = document.querySelector('.ne-ed'), sel = window.getSelection(); return !!(sel && sel.rangeCount && ed.contains(sel.anchorNode)); },
   insert: function(t){ editor.focus(); document.execCommand('insertText', false, t); editor.flush(); },
-  insertHtml: function(h){ editor.focus(); document.execCommand('insertHTML', false, h); editor.flush(); }
+  insertHtml: function(h){ editor.focus(); document.execCommand('insertHTML', false, h); editor.flush(); },
+  outline: function(){ if(window.DocRibbon) DocRibbon.outline(); },
+  settings: function(){ if(window.DocRibbon) DocRibbon.settings(); },
+  newComment: function(){ if(window.DocRibbon) DocRibbon.newComment(); },
+  changes: function(){ if(window.DocRibbon) DocRibbon.changes(); },
+  openTab: function(k){ if(window.DocRibbon) DocRibbon.openTab(k); },
+  wordCount: function(){ if(window.DocRibbon) DocRibbon.wordCount(); },
+  photo: function(url, enhance){ if(window.DocRibbon) DocRibbon.photo(url, enhance); },
+  undo: function(){ editor.focus(); document.execCommand('undo'); },
+  redo: function(){ editor.focus(); document.execCommand('redo'); }
 };
 if(/[?&]doc=1/.test(location.search)) editor.setDoc(true);
 window.DOC = {
@@ -499,14 +517,19 @@ window.DOC = {
   },
   open: function(dark){
     DOC.ensure(function(){
-      DocLib.docxToHtml(Android.docData()).then(function(h){ NE.load(h, dark); Android.docOpened(); })
-        .catch(function(){ Android.toast('פתיחת הקובץ נכשלה'); });
+      var b64 = Android.docData();
+      Promise.all([DocLib.docxToHtml(b64), DocLib.readMeta ? DocLib.readMeta(b64) : Promise.resolve(null)]).then(function(r){
+        NE.load(r[0], dark);
+        if(window.DocRibbon){ DocRibbon.setMeta(r[1]); DocRibbon.afterLoad(); }
+        Android.docOpened();
+      }).catch(function(){ Android.toast('פתיחת הקובץ נכשלה'); });
     });
   },
   save: function(title){
     DOC.ensure(function(){
       editor.flush();
-      DocLib.htmlToDocxB64(editor.getHtml(), title).then(function(b){ Android.docSaved(b); })
+      var h = window.DocRibbon ? DocRibbon.htmlForSave() : editor.getHtml();
+      DocLib.htmlToDocxB64(h, title, window.DocRibbon ? DocRibbon.getMeta() : null).then(function(b){ Android.docSaved(b); })
         .catch(function(e){ Android.toast('השמירה נכשלה'); });
     });
   }

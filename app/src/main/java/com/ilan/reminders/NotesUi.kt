@@ -598,7 +598,7 @@ private fun NoteCard(
 internal class EditorBridge(
     val ctx: android.content.Context, val onReady: () -> Unit, val onChanged: (String, String) -> Unit, val onToast: (String) -> Unit = {},
     val docData: () -> String = { "" }, val onDocOpened: () -> Unit = {}, val onDocSaved: (String) -> Unit = {},
-    val onOpenDoc: (String) -> Unit = {}
+    val onOpenDoc: (String) -> Unit = {}, val onAct: (String) -> Unit = {}
 ) {
     private val main = Handler(Looper.getMainLooper())
     @JavascriptInterface fun ready() { main.post { onReady() } }
@@ -609,6 +609,7 @@ internal class EditorBridge(
     @JavascriptInterface fun docSaved(b64: String) { onDocSaved(b64) }
     @JavascriptInterface fun openDoc(n: String) { main.post { onOpenDoc(n) } }
     @JavascriptInterface fun toast(m: String) { main.post { onToast(m) } }
+    @JavascriptInterface fun act(a: String) { main.post { onAct(a) } }
     @JavascriptInterface fun changed(html: String, text: String) { main.post { onChanged(html, text) } }
 }
 
