@@ -980,14 +980,35 @@ private fun TaskCard(
 fun SettingsGroup(title: String, startOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable(title) { mutableStateOf(startOpen) }
     val cs = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(16.dp), color = cs.surfaceVariant.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth()) {
+    // the title may start with an emoji (kept in the callers): it is shown as a line icon instead
+    val sp = title.indexOf(' ')
+    val lead = if (sp > 0) title.substring(0, sp) else ""
+    val icon = when (lead) {
+        "📋" -> AppIcons.List; "🎨" -> AppIcons.Settings; "🔔" -> AppIcons.Notifications; "🏠" -> AppIcons.Home
+        "🔒" -> AppIcons.Lock; "💾" -> AppIcons.Refresh; "🛠" -> AppIcons.Build; else -> null
+    }
+    val label = if (icon != null) title.substring(sp + 1) else title
+    Surface(shape = RoundedCornerShape(18.dp), color = cs.surfaceVariant.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.animateContentSize()) {
-            Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Text(if (open) "▾" else "◂", fontSize = 18.sp, color = cs.primary)
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { open = !open }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) { Icon(icon, null, Modifier.size(24.dp), tint = cs.primary); Spacer(Modifier.width(14.dp)) }
+                Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium, fontSize = 18.sp)
+                Icon(if (open) AppIcons.ChevronDown else AppIcons.ChevronLeft, null, Modifier.size(24.dp), tint = cs.primary)
             }
-            if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
         }
+    }
+}
+
+/** one cell of the status card at the top of the settings */
+@Composable
+private fun StatusCell(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String, bad: Boolean, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, Modifier.size(28.dp), tint = if (bad) cs.error else cs.primary)
+        Spacer(Modifier.height(6.dp))
+        Text(label, fontSize = 13.sp, color = cs.onSurfaceVariant, maxLines = 1)
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (bad) cs.error else cs.onSurface, maxLines = 1)
     }
 }
 
@@ -1006,6 +1027,19 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
                 var snooze by remember { mutableIntStateOf(prefs.getInt("snoozeMin", 10)) }
                 var showWlog by remember { mutableStateOf(false) }
+                run {
+                    val enc = DbCrypto.state(ctx) == "encrypted"
+                    val last = Backup.autoLast(ctx)
+                    val days = (System.currentTimeMillis() - last) / 86_400_000L
+                    val backupTxt = if (last == 0L) "לא הוגדר" else if (days == 0L) "היום" else if (days == 1L) "אתמול" else "לפני $days ימים"
+                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(vertical = 14.dp, horizontal = 6.dp)) {
+                            StatusCell(AppIcons.Refresh, "סנכרון", if (Sync.configured(ctx)) "מוגדר" else "לא מוגדר", !Sync.configured(ctx), Modifier.weight(1f))
+                            StatusCell(if (last == 0L || days >= 3) AppIcons.Warning else AppIcons.Refresh, "גיבוי אחרון", backupTxt, last == 0L || days >= 3, Modifier.weight(1f))
+                            StatusCell(AppIcons.Lock, "הצפנה", if (enc) "מוצפן" else "לא תקין", !enc, Modifier.weight(1f))
+                        }
+                    }
+                }
                 top()
                 SettingsGroup("🎨 מראה ותצוגה") {
                     val appCtx = LocalContext.current
