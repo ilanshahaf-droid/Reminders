@@ -136,7 +136,7 @@ fun TodayScreen(onTask: (Task) -> Unit, onNote: (Note) -> Unit, onDoc: (java.io.
                 items(recent.size) { i ->
                     val f = recent[i]
                     card({ TodayView.open = false; onDoc(f) }) {
-                        Text(if (Docs.ext(f) == "pdf") "📕" else "📄"); Spacer(Modifier.width(10.dp))
+                        DocTypeIcon(Docs.ext(f), 30.dp); Spacer(Modifier.width(10.dp))
                         Text(f.nameWithoutExtension, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }

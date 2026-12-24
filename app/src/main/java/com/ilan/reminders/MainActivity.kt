@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -975,6 +977,22 @@ private fun TaskCard(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+/** A collapsible settings category: tap the header to open / close it. */
+@Composable
+fun SettingsGroup(title: String, startOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable(title) { mutableStateOf(startOpen) }
+    val cs = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(16.dp), color = cs.surfaceVariant.copy(alpha = 0.45f), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.animateContentSize()) {
+            Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text(if (open) "▾" else "◂", fontSize = 18.sp, color = cs.primary)
+            }
+            if (open) Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
+    }
+}
+
 @Composable
 fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
@@ -983,310 +1001,316 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v264") },
+        title = { Text("הגדרות · v265") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
                 var snooze by remember { mutableIntStateOf(prefs.getInt("snoozeMin", 10)) }
                 var showWlog by remember { mutableStateOf(false) }
-                TextButton({ ctx.startActivity(Intent(ctx, TranscribeActivity::class.java)) }) { Text("🎙️ תמלול הודעות קוליות (מודל, תמלולים אחרונים)") }
-                TextButton({ showWlog = true }) { Text("יומן פעולות מהשעון (לאבחון)") }
-                if (showWlog) AlertDialog(
-                    onDismissRequest = { showWlog = false },
-                    confirmButton = { TextButton({ showWlog = false }) { Text("סגור") } },
-                    dismissButton = {
-                        TextButton({
-                            val txt = ctx.getSharedPreferences("wlog", Context.MODE_PRIVATE).getString("log", "") ?: ""
-                            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                                .setPrimaryClip(android.content.ClipData.newPlainText("log", txt))
-                            Toast.makeText(ctx, "היומן הועתק", Toast.LENGTH_SHORT).show()
-                        }) { Text("העתק") }
-                    },
-                    title = { Text("פעולות שהתקבלו מהשעון") },
-                    text = { Text(ctx.getSharedPreferences("wlog", Context.MODE_PRIVATE).getString("log", "")!!.ifBlank { "עוד לא התקבלו פעולות" }, modifier = Modifier.verticalScroll(rememberScrollState())) }
-                )
-                Text("מראה", fontWeight = FontWeight.Bold)
-                val appCtx = LocalContext.current
-                Text("גודל טקסט (לא משפיע על סרגל הלשוניות העליון)", style = MaterialTheme.typography.bodySmall)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
-                    Button({ ThemePrefs.scale = (Math.round((ThemePrefs.scale - 0.05f) * 20f) / 20f).coerceAtLeast(0.7f); ThemePrefs.save(appCtx) }, enabled = ThemePrefs.scale > 0.71f) { Text("−", fontSize = 20.sp) }
-                    Text("${Math.round(ThemePrefs.scale * 100)}%", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Button({ ThemePrefs.scale = (Math.round((ThemePrefs.scale + 0.05f) * 20f) / 20f).coerceAtMost(2f); ThemePrefs.save(appCtx) }, enabled = ThemePrefs.scale < 1.99f) { Text("+", fontSize = 20.sp) }
-                    TextButton({ ThemePrefs.scale = 1f; ThemePrefs.save(appCtx) }) { Text("איפוס") }
-                }
-                Text("צבע ראשי", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ACCENTS.forEach { (k, a) ->
-                        FilterChip(ThemePrefs.accent == k, { ThemePrefs.accent = k; ThemePrefs.save(appCtx) },
-                            label = { Text(a[0] as String) },
-                            leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(Color(a[1] as Long))) })
+                SettingsGroup("🎨 מראה ותצוגה") {
+                    val appCtx = LocalContext.current
+                    Text("גודל טקסט (לא משפיע על סרגל הלשוניות העליון)", style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
+                        Button({ ThemePrefs.scale = (Math.round((ThemePrefs.scale - 0.05f) * 20f) / 20f).coerceAtLeast(0.7f); ThemePrefs.save(appCtx) }, enabled = ThemePrefs.scale > 0.71f) { Text("−", fontSize = 20.sp) }
+                        Text("${Math.round(ThemePrefs.scale * 100)}%", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Button({ ThemePrefs.scale = (Math.round((ThemePrefs.scale + 0.05f) * 20f) / 20f).coerceAtMost(2f); ThemePrefs.save(appCtx) }, enabled = ThemePrefs.scale < 1.99f) { Text("+", fontSize = 20.sp) }
+                        TextButton({ ThemePrefs.scale = 1f; ThemePrefs.save(appCtx) }) { Text("איפוס") }
                     }
-                }
-                Text("מצב תצוגה", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("system" to "לפי המכשיר", "light" to "בהיר", "dark" to "כהה").forEach { (k, l) ->
-                        FilterChip(ThemePrefs.mode == k, { ThemePrefs.mode = k; ThemePrefs.save(appCtx) }, label = { Text(l) })
-                    }
-                }
-                var startToday by remember { mutableStateOf(prefs.getBoolean("startToday", false)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("לפתוח במסך \"היום שלי\"", Modifier.weight(1f))
-                    Switch(startToday, { startToday = it; prefs.edit().putBoolean("startToday", it).apply() })
-                }
-                HorizontalDivider()
-                var hubLinks by remember { mutableStateOf(false) }
-                Row(Modifier.fillMaxWidth().clickable { hubLinks = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("מסך בית – פתיחת אפליקציות")
-                        Text("איזו אפליקציה מותקנת נפתחת מכל כפתור במסך הבית ובווידג'ט", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                if (hubLinks) HubLinksDialog { hubLinks = false }
-                HorizontalDivider()
-                var morningOn by remember { mutableStateOf(Morning.enabled(ctx)) }
-                var morningAt by remember { mutableStateOf(Morning.time(ctx)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("סיכום בוקר")
-                        Text("התראה כל בוקר: הלו״ז, המשימות ומה מחכה לאישור", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(morningOn, { morningOn = it; Morning.setEnabled(ctx, it) })
-                }
-                if (morningOn) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("06:30", "07:00", "07:30", "08:00", "08:30").forEach { t ->
-                        FilterChip(morningAt == t, { morningAt = t; Morning.setTime(ctx, t) }, label = { Text(t) })
-                    }
-                }
-                HorizontalDivider()
-                run {
-                    val cp = ctx.getSharedPreferences("crash", Context.MODE_PRIVATE)
-                    var crash by remember { mutableStateOf(cp.getString("last", null)) }
-                    crash?.let { txt ->
-                        Text("הקריסה האחרונה", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                        Text(txt.take(700), fontSize = 11.sp, style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton({ (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("crash", txt)); Toast.makeText(ctx, "הועתק", Toast.LENGTH_SHORT).show() }) { Text("העתק") }
-                            TextButton({ cp.edit().remove("last").apply(); crash = null }) { Text("נקה") }
+                    Text("צבע ראשי", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ACCENTS.forEach { (k, a) ->
+                            FilterChip(ThemePrefs.accent == k, { ThemePrefs.accent = k; ThemePrefs.save(appCtx) },
+                                label = { Text(a[0] as String) },
+                                leadingIcon = { Box(Modifier.size(12.dp).clip(CircleShape).background(Color(a[1] as Long))) })
                         }
                     }
+                    Text("מצב תצוגה", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("system" to "לפי המכשיר", "light" to "בהיר", "dark" to "כהה").forEach { (k, l) ->
+                            FilterChip(ThemePrefs.mode == k, { ThemePrefs.mode = k; ThemePrefs.save(appCtx) }, label = { Text(l) })
+                        }
+                    }
+                    var startToday by remember { mutableStateOf(prefs.getBoolean("startToday", false)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("לפתוח במסך \"היום שלי\"", Modifier.weight(1f))
+                        Switch(startToday, { startToday = it; prefs.edit().putBoolean("startToday", it).apply() })
+                    }
+                }
+                SettingsGroup("🔔 התראות וצלצול") {
+                    Text("משך הצלצול והרטט", fontWeight = FontWeight.Bold)
+                    Text("צלצול בטלפון (חוזר עד שנסגר, עד המשך שנבחר)", style = MaterialTheme.typography.bodySmall)
+                    DurationField(prefs, "ringSec")
+                    Text("רטט בטלפון", style = MaterialTheme.typography.bodySmall)
+                    DurationField(prefs, "vibSec")
+                    Text("רטט בשעון", style = MaterialTheme.typography.bodySmall)
+                    DurationField(prefs, "wvibSec")
+                    Text("נודניק (בדקות)")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(5, 10, 15, 30, 60).forEach { m ->
+                            FilterChip(snooze == m, { snooze = m; prefs.edit().putInt("snoozeMin", m).apply() }, label = { Text("$m") })
+                        }
+                    }
+                    Text("התראה חוזרת עד לטיפול (דקות)")
+                    var nag by remember { mutableIntStateOf(prefs.getInt("nagMin", 0)) }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0, 2, 5, 10, 15).forEach { m ->
+                            FilterChip(nag == m, { nag = m; prefs.edit().putInt("nagMin", m).apply() }, label = { Text(if (m == 0) "כבוי" else "$m") })
+                        }
+                    }
+                    Text("כשפעילה, ההתראה תופיע שוב כל כמה דקות עד שתלחץ על \"הושלמה\" או \"נודניק\" (עד 12 פעמים).", style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
-                }
-                run {
-                    val st = DbCrypto.state(ctx)
-                    Text(when {
-                        st == "encrypted" -> "🔒 מסד הנתונים (תזכורות ופתקים) מוצפן במכשיר"
-                        st == "unreadable-reset" -> "⚠️ מפתח ההצפנה אבד (איפוס מכשיר או שינוי נעילת מסך). המסד התחיל מחדש, והנתונים יחזרו מהסנכרון או מהגיבוי."
-                        st.startsWith("failed") -> "⚠️ הצפנת המסד נכשלה, והנתונים נשארו כמו שהיו ולא אבדו: " + st.removePrefix("failed: ")
-                        else -> "מסד הנתונים: בדיקה בהפעלה הבאה"
-                    }, style = MaterialTheme.typography.bodySmall, color = if (st == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
-                }
-                run {
-                    val ds = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getString("docEncState", "") ?: ""
-                    Text(when {
-                        ds == "encrypted" -> "🔒 המסמכים (Word, PDF, גיליונות, מצגות) מוצפנים במכשיר"
-                        ds.startsWith("partial") -> "⚠️ חלק מהמסמכים עוד לא הוצפנו (" + ds.substringAfter(":") + "). הם נשארו תקינים ויוצפנו בהפעלה הבאה."
-                        else -> "המסמכים: בדיקת הצפנה בהפעלה הבאה"
-                    }, style = MaterialTheme.typography.bodySmall, color = if (ds == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
-                }
-                Text("פרטיות", fontWeight = FontWeight.Bold)
-                var hideLock by remember { mutableStateOf(Privacy.hideOnLock(ctx)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("הסתר תוכן במסך נעילה")
-                        Text("התראות ומסך התזכורת המלא יציגו רק \"יש לך תזכורת\" עד שהמכשיר נפתח", style = MaterialTheme.typography.bodySmall)
+                    Text("ברירת מחדל להתראות חדשות", fontWeight = FontWeight.Bold)
+                    var defTime by remember { mutableStateOf(prefs.getString("defTime", "") ?: "") }
+                    var pickDefTime by remember { mutableStateOf(false) }
+                    if (pickDefTime) TimeWheelDialog(defTime.ifEmpty { "09:00" }, onDismiss = { pickDefTime = false }) {
+                        defTime = it; prefs.edit().putString("defTime", it).apply(); pickDefTime = false
                     }
-                    Switch(hideLock, { hideLock = it; Privacy.setHideOnLock(ctx, it) })
-                }
-                var hideW by remember { mutableStateOf(Privacy.hideInWidgets(ctx)) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("הסתר כותרות בווידג'ט")
-                        Text("הווידג'ט יציג \"תזכורת\" במקום כותרת המשימה", style = MaterialTheme.typography.bodySmall)
+                    Text("שעה לתזכורת חדשה", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(defTime.isEmpty(), { defTime = ""; prefs.edit().putString("defTime", "").apply() }, label = { Text("השעה העגולה הבאה") })
+                        FilterChip(defTime.isNotEmpty(), { pickDefTime = true }, label = { Text(if (defTime.isEmpty()) "שעה קבועה…" else defTime) })
                     }
-                    Switch(hideW, { hideW = it; Privacy.setHideInWidgets(ctx, it) })
-                }
-                HorizontalDivider()
-                Text("משך הצלצול והרטט", fontWeight = FontWeight.Bold)
-                Text("צלצול בטלפון (חוזר עד שנסגר, עד המשך שנבחר)", style = MaterialTheme.typography.bodySmall)
-                DurationField(prefs, "ringSec")
-                Text("רטט בטלפון", style = MaterialTheme.typography.bodySmall)
-                DurationField(prefs, "vibSec")
-                Text("רטט בשעון", style = MaterialTheme.typography.bodySmall)
-                DurationField(prefs, "wvibSec")
-                HorizontalDivider()
-                CalDiag()
-                HorizontalDivider()
-                Text("נודניק (בדקות)")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(5, 10, 15, 30, 60).forEach { m ->
-                        FilterChip(snooze == m, { snooze = m; prefs.edit().putInt("snoozeMin", m).apply() }, label = { Text("$m") })
-                    }
-                }
-                Text("התראה חוזרת עד לטיפול (דקות)")
-                var nag by remember { mutableIntStateOf(prefs.getInt("nagMin", 0)) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0, 2, 5, 10, 15).forEach { m ->
-                        FilterChip(nag == m, { nag = m; prefs.edit().putInt("nagMin", m).apply() }, label = { Text(if (m == 0) "כבוי" else "$m") })
-                    }
-                }
-                Text("כשפעילה, ההתראה תופיע שוב כל כמה דקות עד שתלחץ על \"הושלמה\" או \"נודניק\" (עד 12 פעמים).", style = MaterialTheme.typography.bodySmall)
-                HorizontalDivider()
-                Text("ברירת מחדל להתראות חדשות", fontWeight = FontWeight.Bold)
-                var defTime by remember { mutableStateOf(prefs.getString("defTime", "") ?: "") }
-                var pickDefTime by remember { mutableStateOf(false) }
-                if (pickDefTime) TimeWheelDialog(defTime.ifEmpty { "09:00" }, onDismiss = { pickDefTime = false }) {
-                    defTime = it; prefs.edit().putString("defTime", it).apply(); pickDefTime = false
-                }
-                Text("שעה לתזכורת חדשה", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(defTime.isEmpty(), { defTime = ""; prefs.edit().putString("defTime", "").apply() }, label = { Text("השעה העגולה הבאה") })
-                    FilterChip(defTime.isNotEmpty(), { pickDefTime = true }, label = { Text(if (defTime.isEmpty()) "שעה קבועה…" else defTime) })
-                }
-                var defCat by remember { mutableLongStateOf(prefs.getLong("defCat", 0L)) }
-                Text("קטגוריה לתזכורת חדשה", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(defCat == 0L, { defCat = 0L; prefs.edit().putLong("defCat", 0L).apply() }, label = { Text("ללא") })
-                    categories.forEach { c ->
-                        FilterChip(defCat == c.id, { defCat = c.id; prefs.edit().putLong("defCat", c.id).apply() },
-                            label = { Text(c.name) }, leadingIcon = { Dot(c.color) })
-                    }
-                }
-                var defSound by remember { mutableStateOf(prefs.getString("defSound", "") ?: "") }
-                var defVib by remember { mutableStateOf(prefs.getString("defVibration", "STRONG") ?: "STRONG") }
-                val soundPick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-                    if (r.resultCode == Activity.RESULT_OK) {
-                        @Suppress("DEPRECATION")
-                        val uri = r.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-                        defSound = uri?.toString() ?: "silent"
-                        prefs.edit().putString("defSound", defSound).apply()
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("צליל", style = MaterialTheme.typography.bodySmall)
-                        Text(soundLabel(ctx, defSound).replace("ברירת מחדל של האפליקציה", "ברירת המחדל של המכשיר"))
-                    }
-                    if (defSound != "silent") TextButton({
-                        val uri = if (defSound.isBlank()) RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) else Uri.parse(defSound)
-                        runCatching { RingtoneManager.getRingtone(ctx, uri).play() }
-                    }) { Text("נגן") }
-                    TextButton({
-                        val cur: Uri? = when (defSound) {
-                            "" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                            "silent" -> null
-                            else -> Uri.parse(defSound)
+                    var defCat by remember { mutableLongStateOf(prefs.getLong("defCat", 0L)) }
+                    Text("קטגוריה לתזכורת חדשה", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(defCat == 0L, { defCat = 0L; prefs.edit().putLong("defCat", 0L).apply() }, label = { Text("ללא") })
+                        categories.forEach { c ->
+                            FilterChip(defCat == c.id, { defCat = c.id; prefs.edit().putLong("defCat", c.id).apply() },
+                                label = { Text(c.name) }, leadingIcon = { Dot(c.color) })
                         }
-                        soundPick.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM)
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-                            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, cur)
-                        })
-                    }) { Text("שנה") }
+                    }
+                    var defSound by remember { mutableStateOf(prefs.getString("defSound", "") ?: "") }
+                    var defVib by remember { mutableStateOf(prefs.getString("defVibration", "STRONG") ?: "STRONG") }
+                    val soundPick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+                        if (r.resultCode == Activity.RESULT_OK) {
+                            @Suppress("DEPRECATION")
+                            val uri = r.data?.getParcelableExtra<Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+                            defSound = uri?.toString() ?: "silent"
+                            prefs.edit().putString("defSound", defSound).apply()
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("צליל", style = MaterialTheme.typography.bodySmall)
+                            Text(soundLabel(ctx, defSound).replace("ברירת מחדל של האפליקציה", "ברירת המחדל של המכשיר"))
+                        }
+                        if (defSound != "silent") TextButton({
+                            val uri = if (defSound.isBlank()) RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) else Uri.parse(defSound)
+                            runCatching { RingtoneManager.getRingtone(ctx, uri).play() }
+                        }) { Text("נגן") }
+                        TextButton({
+                            val cur: Uri? = when (defSound) {
+                                "" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                                "silent" -> null
+                                else -> Uri.parse(defSound)
+                            }
+                            soundPick.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, cur)
+                            })
+                        }) { Text("שנה") }
+                    }
+                    Text("רטט", style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VIBRATIONS.forEach { (k, label) ->
+                            FilterChip(defVib == k, {
+                                defVib = k; prefs.edit().putString("defVibration", k).apply(); previewVibration(ctx, k)
+                            }, label = { Text(label) })
+                        }
+                    }
+                    Text("הצליל חל על תזכורות ללא צליל משלהן; הרטט חל על תזכורות חדשות.", style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    Text((if (notifOk) "✅" else "❌") + " התראות מופעלות")
+                    if (!notifOk) Button(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                    }) { Text("פתח הגדרות התראות") }
+
+                    Text((if (fsOk) "✅" else "❌") + " התראה במסך מלא (מעל מסך הנעילה)")
+                    if (!fsOk) Button(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                            .setData(Uri.parse("package:${ctx.packageName}")))
+                    }) { Text("אפשר התראה במסך מלא") }
+
+                    Text((if (battOk) "✅" else "❌") + " סוללה: ללא הגבלה")
+                    if (!battOk) Button(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                            .setData(Uri.parse("package:${ctx.packageName}")))
+                    }) { Text("אפשר ללא הגבלה") }
+
+                    Text("בסמסונג: הגדרות ← סוללה ← הגבלות שימוש ברקע, והוצא את האפליקציה מ-Sleeping apps ו-Deep sleeping apps.")
                 }
-                Text("רטט", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    VIBRATIONS.forEach { (k, label) ->
-                        FilterChip(defVib == k, {
-                            defVib = k; prefs.edit().putString("defVibration", k).apply(); previewVibration(ctx, k)
-                        }, label = { Text(label) })
+                SettingsGroup("🏠 מסך בית וסיכום בוקר") {
+                    var hubLinks by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth().clickable { hubLinks = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("מסך בית – פתיחת אפליקציות")
+                            Text("איזו אפליקציה מותקנת נפתחת מכל כפתור במסך הבית ובווידג'ט", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (hubLinks) HubLinksDialog { hubLinks = false }
+                    HorizontalDivider()
+                    var morningOn by remember { mutableStateOf(Morning.enabled(ctx)) }
+                    var morningAt by remember { mutableStateOf(Morning.time(ctx)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("סיכום בוקר")
+                            Text("התראה כל בוקר: הלו״ז, המשימות ומה מחכה לאישור", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(morningOn, { morningOn = it; Morning.setEnabled(ctx, it) })
+                    }
+                    if (morningOn) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("06:30", "07:00", "07:30", "08:00", "08:30").forEach { t ->
+                            FilterChip(morningAt == t, { morningAt = t; Morning.setTime(ctx, t) }, label = { Text(t) })
+                        }
                     }
                 }
-                Text("הצליל חל על תזכורות ללא צליל משלהן; הרטט חל על תזכורות חדשות.", style = MaterialTheme.typography.bodySmall)
-                HorizontalDivider()
-                Text((if (notifOk) "✅" else "❌") + " התראות מופעלות")
-                if (!notifOk) Button(onClick = {
-                    ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
-                }) { Text("פתח הגדרות התראות") }
-
-                Text((if (fsOk) "✅" else "❌") + " התראה במסך מלא (מעל מסך הנעילה)")
-                if (!fsOk) Button(onClick = {
-                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-                        .setData(Uri.parse("package:${ctx.packageName}")))
-                }) { Text("אפשר התראה במסך מלא") }
-
-                Text((if (battOk) "✅" else "❌") + " סוללה: ללא הגבלה")
-                if (!battOk) Button(onClick = {
-                    ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                        .setData(Uri.parse("package:${ctx.packageName}")))
-                }) { Text("אפשר ללא הגבלה") }
-
-                Text("בסמסונג: הגדרות ← סוללה ← הגבלות שימוש ברקע, והוצא את האפליקציה מ-Sleeping apps ו-Deep sleeping apps.")
-                HorizontalDivider()
-                Text("גיבוי ושחזור", fontWeight = FontWeight.Bold)
-                val scopeB = rememberCoroutineScope()
-                var bkHasPw by remember { mutableStateOf(Backup.hasPassword(ctx)) }
-                var pwDlg by remember { mutableStateOf(false) }
-                var restoreUri by remember { mutableStateOf<Uri?>(null) }
-                var restoreAsk by remember { mutableStateOf(false) }
-                val bkSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
-                    if (u != null) scopeB.launch { Toast.makeText(ctx, Backup.export(ctx, u), Toast.LENGTH_LONG).show() }
-                }
-                val bkLoad = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-                    if (u != null) scopeB.launch {
-                        val r = Backup.restore(ctx, u)
-                        if (r == Backup.NEED_PW) { restoreUri = u; restoreAsk = true } else Toast.makeText(ctx, r, Toast.LENGTH_LONG).show()
+                SettingsGroup("🔒 פרטיות והצפנה") {
+                    run {
+                        val cp = ctx.getSharedPreferences("crash", Context.MODE_PRIVATE)
+                        var crash by remember { mutableStateOf(cp.getString("last", null)) }
+                        crash?.let { txt ->
+                            Text("הקריסה האחרונה", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
+                            Text(txt.take(700), fontSize = 11.sp, style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton({ (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("crash", txt)); Toast.makeText(ctx, "הועתק", Toast.LENGTH_SHORT).show() }) { Text("העתק") }
+                                TextButton({ cp.edit().remove("last").apply(); crash = null }) { Text("נקה") }
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                    run {
+                        val st = DbCrypto.state(ctx)
+                        Text(when {
+                            st == "encrypted" -> "🔒 מסד הנתונים (תזכורות ופתקים) מוצפן במכשיר"
+                            st == "unreadable-reset" -> "⚠️ מפתח ההצפנה אבד (איפוס מכשיר או שינוי נעילת מסך). המסד התחיל מחדש, והנתונים יחזרו מהסנכרון או מהגיבוי."
+                            st.startsWith("failed") -> "⚠️ הצפנת המסד נכשלה, והנתונים נשארו כמו שהיו ולא אבדו: " + st.removePrefix("failed: ")
+                            else -> "מסד הנתונים: בדיקה בהפעלה הבאה"
+                        }, style = MaterialTheme.typography.bodySmall, color = if (st == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
+                    }
+                    run {
+                        val ds = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getString("docEncState", "") ?: ""
+                        Text(when {
+                            ds == "encrypted" -> "🔒 המסמכים (Word, PDF, גיליונות, מצגות) מוצפנים במכשיר"
+                            ds.startsWith("partial") -> "⚠️ חלק מהמסמכים עוד לא הוצפנו (" + ds.substringAfter(":") + "). הם נשארו תקינים ויוצפנו בהפעלה הבאה."
+                            else -> "המסמכים: בדיקת הצפנה בהפעלה הבאה"
+                        }, style = MaterialTheme.typography.bodySmall, color = if (ds == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
+                    }
+                    Text("פרטיות", fontWeight = FontWeight.Bold)
+                    var hideLock by remember { mutableStateOf(Privacy.hideOnLock(ctx)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("הסתר תוכן במסך נעילה")
+                            Text("התראות ומסך התזכורת המלא יציגו רק \"יש לך תזכורת\" עד שהמכשיר נפתח", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(hideLock, { hideLock = it; Privacy.setHideOnLock(ctx, it) })
+                    }
+                    var hideW by remember { mutableStateOf(Privacy.hideInWidgets(ctx)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("הסתר כותרות בווידג'ט")
+                            Text("הווידג'ט יציג \"תזכורת\" במקום כותרת המשימה", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Switch(hideW, { hideW = it; Privacy.setHideInWidgets(ctx, it) })
                     }
                 }
-                Text("קובץ אחד עם התזכורות, הפתקים והמסמכים. אפשר לשמור אותו ב-Drive או ב-OneDrive דרך בורר הקבצים.", style = MaterialTheme.typography.bodySmall)
-                if (bkHasPw) Text("🔒 הגיבויים מוצפנים בסיסמה שלך. בלי הסיסמה אי אפשר לשחזר אותם.", style = MaterialTheme.typography.bodySmall)
-                else Text("⚠️ הגיבוי כרגע לא מוגן: כל מי שיש לו גישה לקובץ או לתיקייה (למשל ב-Drive) יכול לקרוא את התזכורות, הפתקים והמסמכים. מומלץ להגדיר סיסמת גיבוי.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                OutlinedButton(onClick = { pwDlg = true }) { Text(if (bkHasPw) "🔒 שינוי / הסרת סיסמת גיבוי" else "🔒 הגדרת סיסמת גיבוי") }
-                if (pwDlg) {
-                    var p1 by remember { mutableStateOf("") }
-                    var p2 by remember { mutableStateOf("") }
-                    val ok = p1.length >= 6 && p1 == p2
-                    AlertDialog(onDismissRequest = { pwDlg = false }, title = { Text("סיסמת גיבוי") },
-                        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("הסיסמה מצפינה את הגיבוי (גם את הגיבוי היומי בתיקייה). היא נשמרת במכשיר בצורה מוצפנת כדי שהגיבוי היומי ירוץ לבד.", fontSize = 13.sp)
-                            Text("אם תשכח אותה, גיבוי מוצפן לא ניתן לשחזור. רשום אותה במקום בטוח. גיבויים ישנים נשארים עם הסיסמה שהייתה בזמן יצירתם.", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
-                            OutlinedTextField(p1, { p1 = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("סיסמה חדשה (לפחות 6 תווים)") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                            OutlinedTextField(p2, { p2 = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("הקלד שוב") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                        } },
-                        confirmButton = { TextButton(enabled = ok, onClick = { Backup.setPassword(ctx, p1); bkHasPw = true; pwDlg = false
-                            if (Backup.autoFolder(ctx) != null) scopeB.launch { Toast.makeText(ctx, Backup.runAuto(ctx), Toast.LENGTH_LONG).show() } }) { Text("שמור") } },
-                        dismissButton = { Row { if (bkHasPw) TextButton({ Backup.setPassword(ctx, null); bkHasPw = false; pwDlg = false }) { Text("הסר סיסמה") }; TextButton({ pwDlg = false }) { Text("ביטול") } } })
-                }
-                if (restoreAsk && restoreUri != null) {
-                    var rp by remember { mutableStateOf("") }
-                    AlertDialog(onDismissRequest = { restoreAsk = false }, title = { Text("גיבוי מוצפן") },
-                        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("הקלד את הסיסמה שהייתה בזמן יצירת הגיבוי.", fontSize = 13.sp)
-                            OutlinedTextField(rp, { rp = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("סיסמה") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
-                        } },
-                        confirmButton = { TextButton(enabled = rp.isNotEmpty(), onClick = { val u = restoreUri!!; restoreAsk = false
-                            scopeB.launch { val r = Backup.restore(ctx, u, rp); if (r == Backup.NEED_PW) { Toast.makeText(ctx, Backup.BAD_PW, Toast.LENGTH_LONG).show(); restoreAsk = true } else Toast.makeText(ctx, r, Toast.LENGTH_LONG).show() } }) { Text("שחזר") } },
-                        dismissButton = { TextButton({ restoreAsk = false }) { Text("ביטול") } })
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
-                        bkSave.launch("סדר יום גיבוי " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + Backup.ext(ctx))
-                    }) { Text("💾 גיבוי") }
-                    OutlinedButton(onClick = { bkLoad.launch(arrayOf("*/*")) }) { Text("♻️ שחזור") }
-                }
-                var autoDir by remember { mutableStateOf(Backup.autoFolder(ctx)) }
-                var autoAt by remember { mutableLongStateOf(Backup.autoLast(ctx)) }
-                val pickDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
-                    if (u != null) { Backup.setAutoFolder(ctx, u); autoDir = u }
-                }
-                Text("גיבוי יומי אוטומטי", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Text(
-                    if (autoDir == null) "בחר תיקייה (למשל בתוך Drive) והאפליקציה תגבה אליה בכל יום (נשמרים 7 הימים האחרונים)."
-                    else "פעיל. גיבוי אחרון: " + (if (autoAt == 0L) "עדיין לא בוצע" else java.text.SimpleDateFormat("d/M/yyyy HH:mm", java.util.Locale.US).format(java.util.Date(autoAt))),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickDir.launch(null) }) { Text(if (autoDir == null) "📁 בחירת תיקייה" else "החלפת תיקייה") }
-                    if (autoDir != null) {
-                        OutlinedButton(onClick = { scopeB.launch { Toast.makeText(ctx, Backup.runAuto(ctx), Toast.LENGTH_LONG).show(); autoAt = Backup.autoLast(ctx) } }) { Text("גבה עכשיו") }
-                        TextButton(onClick = { Backup.setAutoFolder(ctx, null); autoDir = null }) { Text("כבה") }
+                SettingsGroup("💾 גיבוי ושחזור") {
+                    val scopeB = rememberCoroutineScope()
+                    var bkHasPw by remember { mutableStateOf(Backup.hasPassword(ctx)) }
+                    var pwDlg by remember { mutableStateOf(false) }
+                    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+                    var restoreAsk by remember { mutableStateOf(false) }
+                    val bkSave = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
+                        if (u != null) scopeB.launch { Toast.makeText(ctx, Backup.export(ctx, u), Toast.LENGTH_LONG).show() }
+                    }
+                    val bkLoad = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+                        if (u != null) scopeB.launch {
+                            val r = Backup.restore(ctx, u)
+                            if (r == Backup.NEED_PW) { restoreUri = u; restoreAsk = true } else Toast.makeText(ctx, r, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    Text("קובץ אחד עם התזכורות, הפתקים והמסמכים. אפשר לשמור אותו ב-Drive או ב-OneDrive דרך בורר הקבצים.", style = MaterialTheme.typography.bodySmall)
+                    if (bkHasPw) Text("🔒 הגיבויים מוצפנים בסיסמה שלך. בלי הסיסמה אי אפשר לשחזר אותם.", style = MaterialTheme.typography.bodySmall)
+                    else Text("⚠️ הגיבוי כרגע לא מוגן: כל מי שיש לו גישה לקובץ או לתיקייה (למשל ב-Drive) יכול לקרוא את התזכורות, הפתקים והמסמכים. מומלץ להגדיר סיסמת גיבוי.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = { pwDlg = true }) { Text(if (bkHasPw) "🔒 שינוי / הסרת סיסמת גיבוי" else "🔒 הגדרת סיסמת גיבוי") }
+                    if (pwDlg) {
+                        var p1 by remember { mutableStateOf("") }
+                        var p2 by remember { mutableStateOf("") }
+                        val ok = p1.length >= 6 && p1 == p2
+                        AlertDialog(onDismissRequest = { pwDlg = false }, title = { Text("סיסמת גיבוי") },
+                            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("הסיסמה מצפינה את הגיבוי (גם את הגיבוי היומי בתיקייה). היא נשמרת במכשיר בצורה מוצפנת כדי שהגיבוי היומי ירוץ לבד.", fontSize = 13.sp)
+                                Text("אם תשכח אותה, גיבוי מוצפן לא ניתן לשחזור. רשום אותה במקום בטוח. גיבויים ישנים נשארים עם הסיסמה שהייתה בזמן יצירתם.", fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+                                OutlinedTextField(p1, { p1 = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("סיסמה חדשה (לפחות 6 תווים)") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                                OutlinedTextField(p2, { p2 = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("הקלד שוב") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                            } },
+                            confirmButton = { TextButton(enabled = ok, onClick = { Backup.setPassword(ctx, p1); bkHasPw = true; pwDlg = false
+                                if (Backup.autoFolder(ctx) != null) scopeB.launch { Toast.makeText(ctx, Backup.runAuto(ctx), Toast.LENGTH_LONG).show() } }) { Text("שמור") } },
+                            dismissButton = { Row { if (bkHasPw) TextButton({ Backup.setPassword(ctx, null); bkHasPw = false; pwDlg = false }) { Text("הסר סיסמה") }; TextButton({ pwDlg = false }) { Text("ביטול") } } })
+                    }
+                    if (restoreAsk && restoreUri != null) {
+                        var rp by remember { mutableStateOf("") }
+                        AlertDialog(onDismissRequest = { restoreAsk = false }, title = { Text("גיבוי מוצפן") },
+                            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("הקלד את הסיסמה שהייתה בזמן יצירת הגיבוי.", fontSize = 13.sp)
+                                OutlinedTextField(rp, { rp = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("סיסמה") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                            } },
+                            confirmButton = { TextButton(enabled = rp.isNotEmpty(), onClick = { val u = restoreUri!!; restoreAsk = false
+                                scopeB.launch { val r = Backup.restore(ctx, u, rp); if (r == Backup.NEED_PW) { Toast.makeText(ctx, Backup.BAD_PW, Toast.LENGTH_LONG).show(); restoreAsk = true } else Toast.makeText(ctx, r, Toast.LENGTH_LONG).show() } }) { Text("שחזר") } },
+                            dismissButton = { TextButton({ restoreAsk = false }) { Text("ביטול") } })
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = {
+                            bkSave.launch("סדר יום גיבוי " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + Backup.ext(ctx))
+                        }) { Text("💾 גיבוי") }
+                        OutlinedButton(onClick = { bkLoad.launch(arrayOf("*/*")) }) { Text("♻️ שחזור") }
+                    }
+                    var autoDir by remember { mutableStateOf(Backup.autoFolder(ctx)) }
+                    var autoAt by remember { mutableLongStateOf(Backup.autoLast(ctx)) }
+                    val pickDir = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { u ->
+                        if (u != null) { Backup.setAutoFolder(ctx, u); autoDir = u }
+                    }
+                    Text("גיבוי יומי אוטומטי", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (autoDir == null) "בחר תיקייה (למשל בתוך Drive) והאפליקציה תגבה אליה בכל יום (נשמרים 7 הימים האחרונים)."
+                        else "פעיל. גיבוי אחרון: " + (if (autoAt == 0L) "עדיין לא בוצע" else java.text.SimpleDateFormat("d/M/yyyy HH:mm", java.util.Locale.US).format(java.util.Date(autoAt))),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { pickDir.launch(null) }) { Text(if (autoDir == null) "📁 בחירת תיקייה" else "החלפת תיקייה") }
+                        if (autoDir != null) {
+                            OutlinedButton(onClick = { scopeB.launch { Toast.makeText(ctx, Backup.runAuto(ctx), Toast.LENGTH_LONG).show(); autoAt = Backup.autoLast(ctx) } }) { Text("גבה עכשיו") }
+                            TextButton(onClick = { Backup.setAutoFolder(ctx, null); autoDir = null }) { Text("כבה") }
+                        }
                     }
                 }
-                OutlinedButton(onClick = {
-                    ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                        .setData(Uri.parse("package:${ctx.packageName}")))
-                }) { Text("פרטי האפליקציה") }
+                SettingsGroup("🛠 כלים ואבחון") {
+                    TextButton({ ctx.startActivity(Intent(ctx, TranscribeActivity::class.java)) }) { Text("🎙️ תמלול הודעות קוליות (מודל, תמלולים אחרונים)") }
+                    TextButton({ showWlog = true }) { Text("יומן פעולות מהשעון (לאבחון)") }
+                    if (showWlog) AlertDialog(
+                        onDismissRequest = { showWlog = false },
+                        confirmButton = { TextButton({ showWlog = false }) { Text("סגור") } },
+                        dismissButton = {
+                            TextButton({
+                                val txt = ctx.getSharedPreferences("wlog", Context.MODE_PRIVATE).getString("log", "") ?: ""
+                                (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                    .setPrimaryClip(android.content.ClipData.newPlainText("log", txt))
+                                Toast.makeText(ctx, "היומן הועתק", Toast.LENGTH_SHORT).show()
+                            }) { Text("העתק") }
+                        },
+                        title = { Text("פעולות שהתקבלו מהשעון") },
+                        text = { Text(ctx.getSharedPreferences("wlog", Context.MODE_PRIVATE).getString("log", "")!!.ifBlank { "עוד לא התקבלו פעולות" }, modifier = Modifier.verticalScroll(rememberScrollState())) }
+                    )
+                    HorizontalDivider()
+                    CalDiag()
+                    HorizontalDivider()
+                    OutlinedButton(onClick = {
+                        ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(Uri.parse("package:${ctx.packageName}")))
+                    }) { Text("פרטי האפליקציה") }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("סגור") } }
