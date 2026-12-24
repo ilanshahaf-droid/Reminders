@@ -549,58 +549,14 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                 }
                                 Surface(shape = RoundedCornerShape(28.dp), color = cs.surface, shadowElevation = 2.dp) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton({ searching = !searching; if (!searching) query = "" }) {
-                                            Icon(Icons.Default.Search, "חיפוש")
+                                        IconButton({ GlobalSearch.open = true }) {
+                                            Icon(Icons.Default.Search, "חיפוש בכל האפליקציה")
                                         }
                                         Box {
-                                            IconButton({ menuOpen = true }) {
+                                            IconButton({ showSettings = true }) {
                                                 Icon(
-                                                    if (healthy) Icons.Default.MoreVert else Icons.Default.Warning, "תפריט",
+                                                    if (healthy) Icons.Default.MoreVert else Icons.Default.Warning, "הגדרות",
                                                     tint = if (healthy) cs.onSurface else cs.error
-                                                )
-                                            }
-                                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                                DropdownMenuItem(
-                                                    text = { Text((if (healthy) "" else "⚠ ") + "הגדרות") },
-                                                    onClick = { menuOpen = false; showSettings = true }
-                                                )
-                                                DropdownMenuItem(text = { Text("☀️ היום שלי") }, onClick = { menuOpen = false; TodayView.open = true })
-                                                DropdownMenuItem(text = { Text("📆 לוח שנה (תזכורות + יומן)") }, onClick = { menuOpen = false; CalendarView.open = true })
-                                                DropdownMenuItem(
-                                                    text = { Text("🔎 חיפוש בכל האפליקציה") },
-                                                    onClick = { menuOpen = false; GlobalSearch.open = true }
-                                                )
-                                                val doneCount = tasks.count { it.done }
-                                                DropdownMenuItem(
-                                                    text = { Text((if (showDone) "הסתר" else "הצג") + " משימות שהושלמו ($doneCount)") },
-                                                    onClick = {
-                                                        menuOpen = false; showDone = !showDone
-                                                        ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean("showDone", showDone).apply()
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("נקה משימות שהושלמו") },
-                                                    enabled = doneCount > 0,
-                                                    onClick = { menuOpen = false; showClearDone = true }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("סל מיחזור (${trash.size})") },
-                                                    onClick = { menuOpen = false; showTrash = true }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("קטגוריות") },
-                                                    onClick = { menuOpen = false; showCats = true }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("סנכרן עכשיו") },
-                                                    onClick = {
-                                                        menuOpen = false
-                                                        scope.launch { Toast.makeText(ctx, Sync.syncNow(ctx), Toast.LENGTH_LONG).show() }
-                                                    }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = { Text("סנכרון לענן") },
-                                                    onClick = { menuOpen = false; showSync = true }
                                                 )
                                             }
                                         }
@@ -802,7 +758,23 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
             dismissButton = { TextButton({ deleteList = null }) { Text("ביטול") } }
         )
     }
-    if (showSettings) SettingsDialog(tick, categories) { showSettings = false }
+    if (showSettings) SettingsDialog(tick, categories, top = {
+        SettingsGroup("📋 תפריט ראשי", startOpen = true) {
+            val doneCount = tasks.count { it.done }
+            @Composable fun Item(t: String, enabled: Boolean = true, f: () -> Unit) = TextButton({ showSettings = false; f() }, Modifier.fillMaxWidth(), enabled = enabled) { Text(t, Modifier.fillMaxWidth()) }
+            Item("☀️ היום שלי") { TodayView.open = true }
+            Item("📆 לוח שנה (תזכורות + יומן)") { CalendarView.open = true }
+            Item((if (showDone) "הסתר" else "הצג") + " משימות שהושלמו ($doneCount)") {
+                showDone = !showDone
+                ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean("showDone", showDone).apply()
+            }
+            Item("נקה משימות שהושלמו", doneCount > 0) { showClearDone = true }
+            Item("סל מיחזור (${trash.size})") { showTrash = true }
+            Item("קטגוריות") { showCats = true }
+            Item("סנכרן עכשיו") { scope.launch { Toast.makeText(ctx, Sync.syncNow(ctx), Toast.LENGTH_LONG).show() } }
+            Item("סנכרון לענן") { showSync = true }
+        }
+    }) { showSettings = false }
     if (showTrash) TrashDialog(
         trash, onDismiss = { showTrash = false },
         onRestore = { t -> scope.launch { Reminders.restore(ctx, t) } },
@@ -1021,19 +993,20 @@ fun SettingsGroup(title: String, startOpen: Boolean = false, content: @Composabl
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit) {
+fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable ColumnScope.() -> Unit = {}, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val notifOk = remember(tick) { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
     val battOk = remember(tick) { batteryOk(ctx) }
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v265") },
+        title = { Text("הגדרות · v" + (runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
                 var snooze by remember { mutableIntStateOf(prefs.getInt("snoozeMin", 10)) }
                 var showWlog by remember { mutableStateOf(false) }
+                top()
                 SettingsGroup("🎨 מראה ותצוגה") {
                     val appCtx = LocalContext.current
                     Text("גודל טקסט (לא משפיע על סרגל הלשוניות העליון)", style = MaterialTheme.typography.bodySmall)
