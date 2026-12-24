@@ -35,7 +35,7 @@ class ReminderWidget : AppWidgetProvider() {
             )
             // template for list rows must be mutable so the fill-in intent can be merged
             val template = PendingIntent.getActivity(
-                c, 102, Intent(c, MainActivity::class.java),
+                c, 102, Intent(c, WidgetClickActivity::class.java),
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             for (id in ids) {
@@ -75,7 +75,8 @@ class WidgetService : RemoteViewsService() {
             rv.setTextViewText(R.id.time, if (noAlert) "" else whenText(t.triggerAt))
             rv.setTextViewText(R.id.title, if (Privacy.hideInWidgets(c)) "תזכורת" else t.title)
             rv.setTextColor(R.id.time, if (overdue) 0xFFDC2626.toInt() else ContextCompat.getColor(c, R.color.widget_accent))
-            rv.setOnClickFillInIntent(R.id.item, Intent())
+            rv.setOnClickFillInIntent(R.id.item, Intent().putExtra("op", "open"))
+            rv.setOnClickFillInIntent(R.id.check, Intent().putExtra("op", "done").putExtra("id", t.id))
             return rv
         }
         override fun getLoadingView(): RemoteViews? = null

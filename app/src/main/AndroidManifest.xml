@@ -173,6 +173,8 @@
                 <data android:scheme="content" android:host="com.android.calendar" />
             </intent-filter>
         </receiver>
+        <activity android:name=".WidgetClickActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" />
         <receiver android:name=".ActionReceiver" android:exported="false" />
         <receiver android:name=".ReminderWidget" android:exported="true" android:label="רשימת תזכורות">
             <intent-filter>
