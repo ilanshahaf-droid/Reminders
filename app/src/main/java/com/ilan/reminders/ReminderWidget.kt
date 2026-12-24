@@ -62,15 +62,17 @@ class WidgetService : RemoteViewsService() {
 
         override fun onCreate() {}
         override fun onDataSetChanged() {
-            items = runBlocking { AppDb.get(c).dao().active() }.sortedBy { it.triggerAt }
+            // reminders with an alert first, by time; the ones without an alert (lists) after them
+            items = runBlocking { AppDb.get(c).dao().active() }.sortedWith(compareBy<Task>({ it.alertMode == "NONE" }, { it.triggerAt }))
         }
         override fun onDestroy() {}
         override fun getCount() = items.size
         override fun getViewAt(position: Int): RemoteViews {
             val rv = RemoteViews(c.packageName, R.layout.widget_item)
             val t = items.getOrNull(position) ?: return rv
-            val overdue = t.repeat == "NONE" && t.triggerAt < System.currentTimeMillis()
-            rv.setTextViewText(R.id.time, whenText(t.triggerAt))
+            val noAlert = t.alertMode == "NONE"
+            val overdue = !noAlert && t.repeat == "NONE" && t.triggerAt < System.currentTimeMillis()
+            rv.setTextViewText(R.id.time, if (noAlert) "" else whenText(t.triggerAt))
             rv.setTextViewText(R.id.title, if (Privacy.hideInWidgets(c)) "תזכורת" else t.title)
             rv.setTextColor(R.id.time, if (overdue) 0xFFDC2626.toInt() else ContextCompat.getColor(c, R.color.widget_accent))
             rv.setOnClickFillInIntent(R.id.item, Intent())

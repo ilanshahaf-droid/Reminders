@@ -62,6 +62,9 @@ import org.json.JSONObject
 fun Home() {
     var screen by rememberSaveable { mutableStateOf("diary") }
     val startCtx = LocalContext.current
+    // the widget "+" button asks for a new reminder: show the reminders screen, not the diary the app normally starts on
+    val wantNewReminder = remember { (startCtx as? android.app.Activity)?.intent?.getBooleanExtra("new", false) == true }
+    LaunchedEffect(Unit) { if (wantNewReminder) screen = "tasks" }
     LaunchedEffect(Unit) {
         if (PendingOpen.task == null && PendingOpen.noteId == null && PendingOpen.file == null && PendingOpen.scanBlobs == null && PendingShare.text == null && PendingOpen.evText == null &&
             startCtx.getSharedPreferences("app", android.content.Context.MODE_PRIVATE).getBoolean("startToday", false)) TodayView.open = true
