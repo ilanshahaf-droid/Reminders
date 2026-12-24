@@ -174,7 +174,7 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".ActionReceiver" android:exported="false" />
-        <receiver android:name=".ReminderWidget" android:exported="true">
+        <receiver android:name=".ReminderWidget" android:exported="true" android:label="רשימת תזכורות">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
