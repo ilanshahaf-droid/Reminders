@@ -86,6 +86,7 @@ private fun hm(t: LocalTime) = "%02d:%02d".format(t.hour, t.minute)
 private fun evColor(e: Ev) = if (Offers.isHold(e.title)) Color(0xFF7E57C2) else Color((if (e.color == 0) 0xFF4A7391.toInt() else e.color) or 0xFF000000.toInt())
 private fun dayEvs(all: List<Ev>, d: LocalDate, z: ZoneId) = all.filter { it.on(d, z) }.sortedWith(compareBy({ !it.allDay }, { it.begin }))
 private fun dayIdx(d: LocalDate) = d.dayOfWeek.value % 7
+private fun sundayIdxOf(d: LocalDate) = d.dayOfWeek.value % 7
 
 /** minutes since midnight that [e] covers on day [d] */
 private fun spanOn(e: Ev, d: LocalDate, z: ZoneId): Pair<Int, Int> {
@@ -747,20 +748,20 @@ private fun packEvs(evs: List<Ev>, avail: androidx.compose.ui.unit.Dp, width: an
 }
 
 @Composable
-private fun EvLine(e: Ev, z: ZoneId, size: TextUnit, showTime: Boolean = true, onClick: () -> Unit) {
+private fun EvLine(e: Ev, z: ZoneId, size: TextUnit, showTime: Boolean = true, compact: Boolean = false, onClick: () -> Unit) {
     val col = if (DS.evText != 0) Color(DS.evText) else evColor(e)
     val hol = e.calId in holidayCals
     val sz = if (hol) size * 0.85f else size
     val txt = (if (showTime && !e.allDay) "${hm(e.startTime(z))} " else "") + e.title + (if (e.repeat) " ⇄" else "")
     if (e.allDay) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp).clip(RoundedCornerShape(3.dp)).background(col.copy(alpha = if (hol) 0.10f else 0.30f)).clickable(onClick = onClick).padding(horizontal = 4.dp)) {
-            Text(txt, fontSize = sz, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (hol) Color(0xFF6B7080) else INK)
+            Text(txt, fontSize = sz, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, color = if (hol) Color(0xFF6B7080) else INK)
         }
     } else {
         // black text, the calendar colour is only a small dot
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.Top) {
-            Box(Modifier.padding(top = 5.dp, end = 4.dp).size(7.dp).clip(CircleShape).background(col))
-            Text(txt, fontSize = sz, maxLines = 2, overflow = TextOverflow.Ellipsis, color = INK)
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = if (compact) 2.dp else 4.dp, vertical = if (compact) 0.dp else 1.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.padding(top = if (compact) 4.dp else 5.dp, end = if (compact) 3.dp else 4.dp).size(if (compact) 6.dp else 7.dp).clip(CircleShape).background(col))
+            Text(txt, fontSize = sz, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, color = INK)
         }
     }
 }
@@ -882,7 +883,7 @@ private fun WeekCellSettings(cur: String, tab: Boolean = false, onDismiss: () ->
     DlgOrTab(tab, onDismissRequest = onDismiss, title = { Text("משבצת בתצוגת שבוע") },
         text = {
             Column {
-                WEEK_CELL_OPTIONS.filter { it.first != "links" }.forEach { (k, l) ->
+                WEEK_CELL_OPTIONS.forEach { (k, l) ->
                     Row(Modifier.fillMaxWidth().clickable { onPick(k) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(cur == k, { onPick(k) }); Spacer(Modifier.width(6.dp)); Text(l, fontSize = 16.sp)
                     }
@@ -961,6 +962,13 @@ private fun WeekExtraCell(mode: String, start: LocalDate, all: List<Ev>, z: Zone
                 if (slots.isEmpty()) Text("אין חלונות של שעה ומעלה", fontSize = 12.sp, color = Color.Gray)
                 slots.forEach { (d, a, b) -> Text("${HE_DAYS[dayIdx(d)]} ${d.dayOfMonth}/${d.monthValue}  ${hm(LocalTime.of(a / 60, a % 60))}–${hm(LocalTime.of(b / 60, b % 60))}", fontSize = 12.sp, modifier = Modifier.padding(vertical = 1.dp)) }
             }
+            "links" -> {
+                listOf("⏰ תזכורות", "📝 פתקים", "📄 מסמכים").forEachIndexed { i, l ->
+                    Text(l, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = BAR, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.White)
+                        .clickable { nav[i]() }.padding(horizontal = 10.dp, vertical = 7.dp))
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
             else -> {
                 val key = "weekNote_${start.toEpochDay()}"
                 val p = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -984,7 +992,8 @@ private fun MonthView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDat
         Row(Modifier.fillMaxWidth().background(Color(0xFFF1F2F7)).padding(vertical = 6.dp)) {
             for (i in 0..6) Text("יום ${HE_DAYS[i]}", Modifier.weight(1f), color = Color(0xFF4A4F66), fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
         }
-        for (r in 0..5) {
+        val rows = ((sundayIdxOf(first) + date.lengthOfMonth() + 6) / 7)
+        for (r in 0 until rows) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 for (c in 0..6) {
                     val d = gridStart.plusDays((r * 7 + c).toLong())
@@ -1000,7 +1009,7 @@ private fun MonthCell(d: LocalDate, inMonth: Boolean, all: List<Ev>, z: ZoneId, 
     val idx = dayIdx(d); val isToday = d == today
     val evs = remember(all, d) { dayEvs(all, d, z) }
     FitCell(
-        modifier.background(if (inMonth) Color.White else Color(0xFFE4E4E4)).border(0.5.dp, GRID).clickable { onDay(d) }, evs, 24.dp,
+        modifier.background(if (inMonth) Color.White else Color(0xFFE4E4E4)).border(0.5.dp, GRID).clickable { onDay(d) }, evs, 20.dp,
         header = { hidden ->
             Row(Modifier.fillMaxSize().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${d.dayOfMonth}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (idx == 6) RED else INK,
@@ -1008,7 +1017,7 @@ private fun MonthCell(d: LocalDate, inMonth: Boolean, all: List<Ev>, z: ZoneId, 
                 if (hidden > 0) Text(" +$hidden", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ORANGE)
             }
         },
-        item = { e -> EvLine(e, z, 13.sp, false) { onEvent(e, d) } }
+        item = { e -> EvLine(e, z, 11.sp, false, compact = true) { onEvent(e, d) } }
     )
 }
 
