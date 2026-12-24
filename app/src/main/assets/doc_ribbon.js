@@ -14,13 +14,13 @@ R.meta = defMeta();
 
 /* ---------------- CSS ---------------- */
 var css = [
-'.rb{display:flex;flex-direction:column;direction:rtl}',
+'.rb{display:flex;flex:none;flex-direction:column;direction:rtl}',
 '.rb-strip{display:flex;align-items:center;gap:2px;background:var(--ne-bar,#eceef3);border-top:1px solid var(--ne-line,#0002);padding:2px 4px;direction:rtl}',
 '.rb-strip .sp{flex:1}',
 '.rb-b{flex:none;min-width:40px;height:42px;border:0;border-radius:10px;background:transparent;color:var(--ne-fg,#14161f);font-size:19px;font-family:inherit;padding:0 8px;cursor:pointer}',
 '.rb-b.on{background:var(--ne-chip,#4f46e533)}.rb-b:active{background:var(--ne-chip,#4f46e533)}.rb-b:disabled{opacity:.3}',
 '.rb-tab{font-size:17px;color:#2b579a;font-weight:600;display:flex;gap:8px;align-items:center;padding:0 10px}.dark .rb-tab{color:#9ec1ff}',
-'.rb-panel{max-height:38vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--ne-bar,#fff);direction:rtl}',
+'.rb-panel{flex:none;min-height:96px;max-height:300px;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--ne-bar,#fff);direction:rtl}',
 '.rb-panel.hide{display:none}',
 '.rb-r{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;border-bottom:1px solid var(--ne-line,#0001);font-size:16px;cursor:pointer;position:relative}',
 '.rb-r:active{background:var(--ne-chip,#4f46e522)}',
@@ -715,9 +715,13 @@ function settingsDialog(){
 /* ---------------- frame: strip + tab list + panel ---------------- */
 var TABS = [['home', 'בית', homePanel], ['insert', 'הוספה', insertPanel], ['draw', 'ציור', drawPanel], ['layout', 'פריסה', layoutPanel], ['review', 'סקירה', reviewPanel], ['view', 'תצוגה', viewPanel]];
 function tabName(k){ return TABS.filter(function(t){ return t[0] === k; })[0][1]; }
-function build(P, k){ upd = []; P.innerHTML = ''; TABS.filter(function(t){ return t[0] === k; })[0][2](P); upd.forEach(function(u){ u(); }); }
+function build(P, k){
+  upd = []; P.innerHTML = '';
+  try { TABS.filter(function(t){ return t[0] === k; })[0][2](P); upd.forEach(function(u){ try { u(); } catch(_){} }); }
+  catch(e){ var m = 'שגיאה בתפריט: ' + (e && e.message ? e.message : e); P.innerHTML = ''; var x = $('div', 'rb-r', esc(m)); x.style.color = '#c00'; P.appendChild(x); try { A.toast(m); } catch(_){} }
+}
 function refresh(){ if(R.open) build(panel, R.tab); }
-function setOpen(o){ R.open = o; panel.classList.toggle('hide', !o); toggleB.textContent = o ? '▾' : '▴'; if(o) build(panel, R.tab); }
+function setOpen(o){ R.open = o; var vh = (root && root.clientHeight) || g.innerHeight || 600; panel.style.maxHeight = Math.max(160, Math.min(340, Math.round(vh * 0.42))) + 'px'; panel.classList.toggle('hide', !o); toggleB.textContent = o ? '▾' : '▴'; if(o) build(panel, R.tab); }
 var toggleB;
 function mount(api){
   if(R.mounted) return; R.mounted = true; A = api; ed = A.ed; root = A.root;
