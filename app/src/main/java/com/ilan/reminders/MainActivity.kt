@@ -515,7 +515,7 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
             val catById = categories.associateBy { it.id }
             Scaffold(containerColor = Color.Transparent) { pad ->
                 Box(Modifier.padding(pad).fillMaxSize()) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 160.dp)) {
                         if (selected.isEmpty()) item(key = "tabs") { TabSwitch("tasks", onReminders = {}, onNotes = onOpenNotes, onDocs = onOpenDocs, onDiary = onOpenDiary) }
                         if (selected.isNotEmpty()) item {
                             SelectionBar(
@@ -549,11 +549,11 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                 }
                                 Surface(shape = RoundedCornerShape(28.dp), color = cs.surface, shadowElevation = 2.dp) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton({ GlobalSearch.open = true }) {
+                                        IconButton({ GlobalSearch.open = true }, Modifier.size(48.dp)) {
                                             Icon(Icons.Default.Search, "חיפוש בכל האפליקציה")
                                         }
                                         Box {
-                                            IconButton({ showSettings = true }) {
+                                            IconButton({ showSettings = true }, Modifier.size(48.dp)) {
                                                 Icon(
                                                     if (healthy) Icons.Default.MoreVert else Icons.Default.Warning, "הגדרות",
                                                     tint = if (healthy) cs.onSurface else cs.error

@@ -650,7 +650,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 96.dp)) {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 150.dp)) {
                     if (files.isEmpty()) item {
                         Text(
                             "לחץ על \"מסמך Word חדש\" כדי ליצור מסמך, או על \"ייבוא קובץ\" כדי להוסיף קובץ Word או PDF מהטלפון.",
@@ -678,13 +678,20 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text((if (Docs.isFav(ctx, f)) "⭐ " else "") + (if (Docs.isLinked(ctx, f)) "☁️ " else "") + f.shownName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        // fixed template: line 1 = type · source · date, line 2 = size; every part is isolated so numbers and units never flip
+                                        fun iso(x: String) = "\u2068" + x + "\u2069"
                                         Text(
-                                            (when (Docs.ext(f)) { "pdf" -> "PDF"; "xlsx" -> "Excel"; "pptx" -> "PowerPoint"; else -> "Word" }) + (Docs.sourceOf(ctx, f).let { if (it.isBlank()) "" else " · $it" }) + " · " + SimpleDateFormat("d.M.yyyy HH:mm", Locale("he")).format(Date(f.lastModified())) +
-                                                " · " + (if (f.length() > 1_000_000) "%.1f MB".format(f.length() / 1e6) else "${f.length() / 1000 + 1} KB"),
+                                            iso(when (Docs.ext(f)) { "pdf" -> "PDF"; "xlsx" -> "Excel"; "pptx" -> "PowerPoint"; else -> "Word" }) +
+                                                Docs.sourceOf(ctx, f).let { if (it.isBlank()) "" else " · " + iso(it) } +
+                                                " · " + iso(SimpleDateFormat("d.M.yyyy HH:mm", Locale.US).format(Date(f.lastModified()))),
+                                            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "גודל: " + iso(if (f.length() > 1_000_000) "%.1f MB".format(Locale.US, f.length() / 1e6) else "${f.length() / 1000 + 1} KB"),
                                             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant
                                         )
                                     }
-                                    IconButton({ menuFor = f.name }) { Icon(Icons.Default.MoreVert, "עוד") }
+                                    IconButton({ menuFor = f.name }, Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, "עוד") }
                                 }
                             }
                             DropdownMenu(expanded = menuFor == f.name, onDismissRequest = { menuFor = null }) {

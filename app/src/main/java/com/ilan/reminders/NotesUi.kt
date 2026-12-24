@@ -286,7 +286,7 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                     LazyVerticalStaggeredGrid(
                         columns = StaggeredGridCells.Fixed(cols),
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 130.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 160.dp),
                         verticalItemSpacing = 10.dp,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -379,9 +379,9 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                                 }.isSuccess
                                                 if (!ok) Toast.makeText(ctx, "הקלטה קולית לא זמינה", Toast.LENGTH_SHORT).show()
                                             }) { Text("🎤", fontSize = 18.sp) }
-                                            IconButton({ searching = !searching; if (!searching) query = "" }) { Icon(Icons.Default.Search, "חיפוש") }
+                                            IconButton({ searching = !searching; if (!searching) query = "" }, Modifier.size(48.dp)) { Icon(Icons.Default.Search, "חיפוש") }
                                             Box {
-                                                IconButton({ menuOpen = true }) { Icon(Icons.Default.MoreVert, "תפריט") }
+                                                IconButton({ menuOpen = true }, Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, "תפריט") }
                                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                                     DropdownMenuItem(text = { Text("🔎 חיפוש בכל האפליקציה") }, onClick = { menuOpen = false; GlobalSearch.open = true })
                                                     DropdownMenuItem(text = { Text("📷 תמלל תמונה לפתק") }, onClick = { menuOpen = false; if (GeminiOcr.key(ctx).isBlank()) ocrKeyDlg = true else ocrPick.launch("image/*") })

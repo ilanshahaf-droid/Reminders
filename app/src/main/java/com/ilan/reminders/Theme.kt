@@ -22,7 +22,7 @@ private val Light = lightColorScheme(
     secondaryContainer = Color(0xFFECEEFB), onSecondaryContainer = Color(0xFF2B2E4A),
     background = Color(0xFFF5F6FA), onBackground = Color(0xFF14161F),
     surface = Color(0xFFFDFDFF), onSurface = Color(0xFF14161F),
-    surfaceVariant = Color(0xFFECEEF5), onSurfaceVariant = Color(0xFF626880),
+    surfaceVariant = Color(0xFFECEEF5), onSurfaceVariant = Color(0xFF4A4F66),
     outline = Color(0xFFB8BBC9), error = Color(0xFFDC2626)
 )
 
@@ -32,7 +32,7 @@ private val Dark = darkColorScheme(
     secondaryContainer = Color(0xFF262A38), onSecondaryContainer = Color(0xFFD7DAEC),
     background = Color(0xFF12131C), onBackground = Color(0xFFE8EAF2),
     surface = Color(0xFF1E1F2B), onSurface = Color(0xFFE8EAF2),
-    surfaceVariant = Color(0xFF262838), onSurfaceVariant = Color(0xFFA2A7C0),
+    surfaceVariant = Color(0xFF262838), onSurfaceVariant = Color(0xFFB4B9D0),
     outline = Color(0xFF3A3D52), error = Color(0xFFFF6B6B)
 )
 
