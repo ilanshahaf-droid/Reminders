@@ -2120,12 +2120,10 @@ fun PdfOrganizerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
 
 @Composable
 private fun TypeChip(label: String, on: Boolean, col: Color, onClick: () -> Unit) {
-    // one neutral style for every filter; only the selected one is coloured (the file-type colour belongs to the file icon, not the filter)
-    val cs = MaterialTheme.colorScheme
     val sh = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-    Text(label, Modifier.heightIn(min = 36.dp).clip(sh).background(if (on) cs.primary else Color.Transparent)
-        .border(1.dp, if (on) cs.primary else cs.outline, sh).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
-        color = if (on) cs.onPrimary else cs.onSurfaceVariant, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
+    Text(label, Modifier.clip(sh).background(if (on) col else col.copy(alpha = 0.08f))
+        .border(1.5.dp, col, sh).clickable(onClick = onClick).padding(horizontal = 7.dp, vertical = 6.dp),
+        color = if (on) Color.White else col, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
 }
 
 /** File name for display: names that arrived percent-encoded (e.g. from an email attachment) are shown decoded. */

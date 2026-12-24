@@ -74,6 +74,8 @@ private val ORANGE: Color get() = Color(DS.today)
 private val WEEKEND_BG = Color(0xFFEFEFEF)
 private val GRID = Color(0xFFD9DCE3)
 private val INK = Color(0xFF222222)
+/** calendars that are public holidays: shown smaller and greyed so they never compete with real events */
+private var holidayCals by mutableStateOf<Set<Long>>(emptySet())
 private val RED = Color(0xFFE53935)
 private val DAY_FULL = listOf("יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "יום שבת")
 private val MON_SHORT = listOf("ינו׳", "פבר׳", "מרץ", "אפר׳", "מאי", "יוני", "יולי", "אוג׳", "ספט׳", "אוק׳", "נוב׳", "דצמ׳")
@@ -331,18 +333,17 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
         Unit
     }
 
+    LaunchedEffect(cals) { holidayCals = cals.filter { Regex("holiday|jewish|חג|חגי|חגים|ישראל.*לוח", RegexOption.IGNORE_CASE).containsMatchIn(it.name) }.map { it.id }.toSet() }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(Color.White)) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             // ---- top bar ----
-            Box(Modifier.fillMaxWidth().background(BAR).statusBarsPadding()) {
-                Row(Modifier.fillMaxWidth().height(62.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+                TabSwitch("diary", onReminders, onNotes, onDocs)
+                Text("יומן", Modifier.padding(horizontal = 18.dp), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box {
-                        IconButton({ menuNav = true }, Modifier.size(44.dp)) { Icon(Icons.Default.Menu, "תפריט", tint = Color.White) }
+                        IconButton({ menuNav = true }, Modifier.size(44.dp)) { Icon(Icons.Default.Menu, "תפריט", tint = MaterialTheme.colorScheme.onSurface) }
                         DropdownMenu(menuNav, { menuNav = false }) {
-                            DropdownMenuItem({ Text("⏰ תזכורות") }, { menuNav = false; onReminders() })
-                            DropdownMenuItem({ Text("📝 פתקים") }, { menuNav = false; onNotes() })
-                            DropdownMenuItem({ Text("📄 מסמכים") }, { menuNav = false; onDocs() })
-                            DropdownMenuItem({ Text("🔎 חיפוש בכל האפליקציה") }, { menuNav = false; GlobalSearch.open = true })
                             DropdownMenuItem({ Text("⏳ הצעות פגישה" + if (openOffers.isNotEmpty()) " (${openOffers.size})" else "") }, { menuNav = false; offersOpen = "" })
                             HorizontalDivider()
                             DropdownMenuItem({ Text("⚙ הגדרות") }, { menuNav = false; showSettings = true })
@@ -362,17 +363,17 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                             1 -> if (wa.year == wb.year) "${wb.year}" else "${HE_MON_SHORT[wb.monthValue - 1]} ${wb.year}"
                             else -> "${date.year}"
                         }
-                        Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(sub, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, color = MaterialTheme.colorScheme.onSurface, fontSize = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(sub, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.weight(1f))
-                    Text("היום", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    Text("היום", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { dayNum = today.toEpochDay() }.padding(horizontal = 8.dp, vertical = 8.dp))
-                    IconButton({ showSearch = true }, Modifier.size(44.dp)) { Icon(Icons.Default.Search, "חיפוש", tint = Color.White) }
-                    IconButton({ startVoice() }, Modifier.size(44.dp)) { Text("🎤", fontSize = 20.sp) }
-                    IconButton({ onNew(date, null) }, Modifier.size(44.dp)) { Icon(Icons.Default.Add, "פגישה חדשה", tint = Color.White) }
+                    IconButton({ showSearch = true }, Modifier.size(44.dp)) { Icon(Icons.Default.Search, "חיפוש", tint = MaterialTheme.colorScheme.onSurface) }
+                    IconButton({ startVoice() }, Modifier.size(44.dp)) { Icon(AppIcons.Mic, "הקלטה קולית", tint = MaterialTheme.colorScheme.onSurface) }
+                    IconButton({ onNew(date, null) }, Modifier.size(44.dp)) { Icon(Icons.Default.Add, "פגישה חדשה", tint = MaterialTheme.colorScheme.onSurface) }
                     Box {
-                        IconButton({ menuMore = true }, Modifier.size(44.dp)) { Icon(Icons.Default.MoreVert, "עוד", tint = Color.White) }
+                        IconButton({ menuMore = true }, Modifier.size(44.dp)) { Icon(Icons.Default.MoreVert, "עוד", tint = MaterialTheme.colorScheme.onSurface) }
                         DropdownMenu(menuMore, { menuMore = false }) {
                             DropdownMenuItem({ Text("⏳ הצעת פגישה בוואטסאפ…") }, { menuMore = false; offerNew = date })
                             DropdownMenuItem({ Text("הצעות פתוחות" + if (openOffers.isNotEmpty()) " (${openOffers.size})" else "") }, { menuMore = false; offersOpen = "" })
@@ -748,13 +749,19 @@ private fun packEvs(evs: List<Ev>, avail: androidx.compose.ui.unit.Dp, width: an
 @Composable
 private fun EvLine(e: Ev, z: ZoneId, size: TextUnit, showTime: Boolean = true, onClick: () -> Unit) {
     val col = if (DS.evText != 0) Color(DS.evText) else evColor(e)
+    val hol = e.calId in holidayCals
+    val sz = if (hol) size * 0.85f else size
+    val txt = (if (showTime && !e.allDay) "${hm(e.startTime(z))} " else "") + e.title + (if (e.repeat) " ⇄" else "")
     if (e.allDay) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp).clip(RoundedCornerShape(3.dp)).background(col.copy(alpha = 0.30f)).clickable(onClick = onClick).padding(horizontal = 4.dp)) {
-            Text(e.title + (if (e.repeat) " ⇄" else "") + (if (e.att) " 📎" else ""), fontSize = size, maxLines = 2, overflow = TextOverflow.Ellipsis, color = INK)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp).clip(RoundedCornerShape(3.dp)).background(col.copy(alpha = if (hol) 0.10f else 0.30f)).clickable(onClick = onClick).padding(horizontal = 4.dp)) {
+            Text(txt, fontSize = sz, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (hol) Color(0xFF6B7080) else INK)
         }
     } else {
-        Text((if (showTime) "${hm(e.startTime(z))} " else "") + e.title + (if (e.repeat) " ⇄" else "") + (if (e.att) " 📎" else ""), fontSize = size, maxLines = 2, overflow = TextOverflow.Ellipsis, color = col,
-            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp))
+        // black text, the calendar colour is only a small dot
+        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 1.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.padding(top = 5.dp, end = 4.dp).size(7.dp).clip(CircleShape).background(col))
+            Text(txt, fontSize = sz, maxLines = 2, overflow = TextOverflow.Ellipsis, color = INK)
+        }
     }
 }
 
@@ -766,20 +773,20 @@ private fun WeekDayCell(d: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate
         modifier.background(if (idx >= 5) WEEKEND_BG else Color.White), evs, 28.dp,
         header = { hidden ->
             Row(
-                Modifier.fillMaxSize().background(if (isToday) ORANGE else Color.Transparent).clickable { onDay(d) }.padding(horizontal = 6.dp),
+                Modifier.fillMaxSize().background(if (isToday) ORANGE.copy(alpha = 0.16f) else Color.Transparent).clickable { onDay(d) }.padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val fg = if (isToday) Color.White else INK
-                Text("${d.dayOfMonth}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (isToday) Color.White else if (idx == 6) RED else INK)
+                val fg = INK
+                Text("${d.dayOfMonth}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = if (idx == 6) RED else INK)
                 Spacer(Modifier.width(6.dp))
                 Text(DAY_FULL[idx] + if (d.dayOfMonth == 1 || idx == 0) " / ${MON_SHORT[d.monthValue - 1]}" else "", fontSize = 14.sp, color = fg, maxLines = 1)
                 Spacer(Modifier.weight(1f))
-                if (hidden > 0) Text("+$hidden", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (isToday) Color.White else ORANGE)
+                if (hidden > 0) Text("+$hidden", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ORANGE)
             }
         },
         backdrop = { Box(Modifier.fillMaxSize().pointerInput(d) { detectTapGestures(onTap = { onDay(d) }, onLongPress = { onNew(d, null) }) }) },
         footer = { Box(Modifier.fillMaxWidth().height(1.dp).background(GRID)) },
-        item = { e -> EvLine(e, z, 13.sp) { onEvent(e, d) } }
+        item = { e -> EvLine(e, z, 14.sp) { onEvent(e, d) } }
     )
 }
 
@@ -875,7 +882,7 @@ private fun WeekCellSettings(cur: String, tab: Boolean = false, onDismiss: () ->
     DlgOrTab(tab, onDismissRequest = onDismiss, title = { Text("משבצת בתצוגת שבוע") },
         text = {
             Column {
-                WEEK_CELL_OPTIONS.forEach { (k, l) ->
+                WEEK_CELL_OPTIONS.filter { it.first != "links" }.forEach { (k, l) ->
                     Row(Modifier.fillMaxWidth().clickable { onPick(k) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(cur == k, { onPick(k) }); Spacer(Modifier.width(6.dp)); Text(l, fontSize = 16.sp)
                     }
@@ -954,13 +961,6 @@ private fun WeekExtraCell(mode: String, start: LocalDate, all: List<Ev>, z: Zone
                 if (slots.isEmpty()) Text("אין חלונות של שעה ומעלה", fontSize = 12.sp, color = Color.Gray)
                 slots.forEach { (d, a, b) -> Text("${HE_DAYS[dayIdx(d)]} ${d.dayOfMonth}/${d.monthValue}  ${hm(LocalTime.of(a / 60, a % 60))}–${hm(LocalTime.of(b / 60, b % 60))}", fontSize = 12.sp, modifier = Modifier.padding(vertical = 1.dp)) }
             }
-            "links" -> {
-                listOf("⏰ תזכורות", "📝 פתקים", "📄 מסמכים").forEachIndexed { i, l ->
-                    Text(l, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = BAR, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.White)
-                        .clickable { nav[i]() }.padding(horizontal = 10.dp, vertical = 7.dp))
-                    Spacer(Modifier.height(4.dp))
-                }
-            }
             else -> {
                 val key = "weekNote_${start.toEpochDay()}"
                 val p = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -981,8 +981,8 @@ private fun MonthView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDat
     val first = date.withDayOfMonth(1)
     val gridStart = wkStart(first)
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        Row(Modifier.fillMaxWidth().background(BAR).padding(vertical = 6.dp)) {
-            for (i in 0..6) Text("יום ${HE_DAYS[i]}", Modifier.weight(1f), color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
+        Row(Modifier.fillMaxWidth().background(Color(0xFFF1F2F7)).padding(vertical = 6.dp)) {
+            for (i in 0..6) Text("יום ${HE_DAYS[i]}", Modifier.weight(1f), color = Color(0xFF4A4F66), fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
         }
         for (r in 0..5) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -1003,12 +1003,12 @@ private fun MonthCell(d: LocalDate, inMonth: Boolean, all: List<Ev>, z: ZoneId, 
         modifier.background(if (inMonth) Color.White else Color(0xFFE4E4E4)).border(0.5.dp, GRID).clickable { onDay(d) }, evs, 24.dp,
         header = { hidden ->
             Row(Modifier.fillMaxSize().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${d.dayOfMonth}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (isToday) Color.White else if (idx == 6) RED else INK,
-                    modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(if (isToday) ORANGE else Color.Transparent).padding(horizontal = 3.dp))
+                Text("${d.dayOfMonth}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (idx == 6) RED else INK,
+                    modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(if (isToday) ORANGE.copy(alpha = 0.25f) else Color.Transparent).padding(horizontal = 3.dp))
                 if (hidden > 0) Text(" +$hidden", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = ORANGE)
             }
         },
-        item = { e -> EvLine(e, z, 12.sp, false) { onEvent(e, d) } }
+        item = { e -> EvLine(e, z, 13.sp, false) { onEvent(e, d) } }
     )
 }
 
