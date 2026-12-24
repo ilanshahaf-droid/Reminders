@@ -983,7 +983,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v259") },
+        title = { Text("הגדרות · v260") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1070,6 +1070,15 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                         }
                     }
                     HorizontalDivider()
+                }
+                run {
+                    val st = DbCrypto.state(ctx)
+                    Text(when {
+                        st == "encrypted" -> "🔒 מסד הנתונים (תזכורות ופתקים) מוצפן במכשיר"
+                        st == "unreadable-reset" -> "⚠️ מפתח ההצפנה אבד (איפוס מכשיר או שינוי נעילת מסך). המסד התחיל מחדש, והנתונים יחזרו מהסנכרון או מהגיבוי."
+                        st.startsWith("failed") -> "⚠️ הצפנת המסד נכשלה, והנתונים נשארו כמו שהיו ולא אבדו: " + st.removePrefix("failed: ")
+                        else -> "מסד הנתונים: בדיקה בהפעלה הבאה"
+                    }, style = MaterialTheme.typography.bodySmall, color = if (st == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
                 }
                 Text("פרטיות", fontWeight = FontWeight.Bold)
                 var hideLock by remember { mutableStateOf(Privacy.hideOnLock(ctx)) }

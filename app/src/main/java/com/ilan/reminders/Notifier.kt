@@ -37,6 +37,7 @@ class App : Application() {
             }
             prev?.uncaughtException(t, e)
         }
+        Thread { runCatching { AppDb.get(this) } }.start()   // migrates/opens the encrypted database early
         runCatching { Sync.ensurePeriodic(this) }
         Thread { runCatching { EventNotify.run(this) } }.start()
     }

@@ -13,8 +13,8 @@ android {
         applicationId = "com.ilan.reminders"
         minSdk = 26
         targetSdk = 34
-        versionCode = 259
-        versionName = "259"
+        versionCode = 260
+        versionName = "260"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // on-device voice transcription (whisper.cpp): 64-bit phones only, always optimized (a debug build of it would be ~20x slower)
         externalNativeBuild {
@@ -84,6 +84,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.6")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
+    // encrypted database (AES-256, key kept in the Android Keystore)
+    implementation("net.zetetic:sqlcipher-android:4.9.0@aar")
+    implementation("androidx.sqlite:sqlite:2.4.0")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
 }
