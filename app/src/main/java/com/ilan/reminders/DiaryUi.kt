@@ -757,11 +757,9 @@ private fun EvLine(e: Ev, z: ZoneId, size: TextUnit, showTime: Boolean = true, c
             Text(txt, fontSize = sz, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, color = if (hol) Color(0xFF6B7080) else INK)
         }
     } else {
-        // black text, the calendar colour is only a small dot
-        Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = if (compact) 2.dp else 4.dp, vertical = if (compact) 0.dp else 1.dp), verticalAlignment = Alignment.Top) {
-            Box(Modifier.padding(top = if (compact) 4.dp else 5.dp, end = if (compact) 3.dp else 4.dp).size(if (compact) 6.dp else 7.dp).clip(CircleShape).background(col))
-            Text(txt, fontSize = sz, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, color = INK)
-        }
+        // text in the calendar's own colour (holidays stay grey)
+        Text(txt, fontSize = sz, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, color = if (hol) Color(0xFF6B7080) else col,
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = if (compact) 2.dp else 4.dp, vertical = if (compact) 0.dp else 1.dp))
     }
 }
 
