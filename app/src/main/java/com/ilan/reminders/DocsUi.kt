@@ -677,7 +677,11 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                                     DocTypeIcon(Docs.ext(f), 40.dp)
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Text((if (Docs.isFav(ctx, f)) "⭐ " else "") + (if (Docs.isLinked(ctx, f)) "☁️ " else "") + f.shownName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (Docs.isFav(ctx, f)) { Icon(Icons.Default.Star, "מועדף", Modifier.size(16.dp), tint = cs.primary); Spacer(Modifier.width(4.dp)) }
+                                            if (Docs.isLinked(ctx, f)) { Icon(AppIcons.Cloud, "מקושר לענן", Modifier.size(16.dp), tint = cs.primary); Spacer(Modifier.width(4.dp)) }
+                                            Text(f.shownName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                         // fixed template: line 1 = type · source · date, line 2 = size; every part is isolated so numbers and units never flip
                                         fun iso(x: String) = "\u2068" + x + "\u2069"
                                         Text(
@@ -740,14 +744,14 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                     }
                     Surface(onClick = { openDlg = true }, shape = RoundedCornerShape(26.dp), color = Color.Transparent, modifier = Modifier.height(46.dp)) {
                         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("📂", fontSize = 18.sp); Spacer(Modifier.width(6.dp))
+                            Icon(AppIcons.Folder, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
                             Text("פתיחה", fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                         }
                     }
                     Box {
                         Surface(onClick = { toolsMenu = true }, shape = RoundedCornerShape(26.dp), color = Color.Transparent, modifier = Modifier.height(46.dp)) {
                             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("🛠", fontSize = 18.sp); Spacer(Modifier.width(6.dp))
+                                Icon(Icons.Default.Build, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp))
                                 Text("כלים", fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
                             }
                         }
@@ -1255,7 +1259,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
             IconButton({ requestSave(true) }) { Icon(Icons.Default.Check, "סיום") }
             if (reading) Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             else { Text(if (saving) "שומר…" else if (!loaded) "טוען…" else "", color = cs.onSurfaceVariant, fontSize = 13.sp); Spacer(Modifier.weight(1f)) }
-            if (reading) TextButton({ reading = false; reader.stop() }) { Text("✏️ עריכה", fontWeight = FontWeight.Bold) }
+            if (reading) TextButton({ reading = false; reader.stop() }) { Icon(Icons.Default.Edit, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("עריכה", fontWeight = FontWeight.Bold) }
             else TextButton({
                 val ok = runCatching {
                     voiceDoc.launch(
@@ -1265,7 +1269,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                     )
                 }.isSuccess
                 if (!ok) Toast.makeText(ctx, "הקלדה קולית לא זמינה", Toast.LENGTH_SHORT).show()
-            }) { Text("🎤", fontSize = 20.sp) }
+            }) { Icon(AppIcons.Mic, "הכתבה") }
             if (!reading) {
                 IconButton({ requestSave(false); Toast.makeText(ctx, "נשמר", Toast.LENGTH_SHORT).show() }) { Text("💾", fontSize = 19.sp) }
                 IconButton({ finding = !finding; if (!finding) { findQ = ""; web.value?.clearMatches() } }) { Icon(Icons.Default.Search, "חיפוש") }

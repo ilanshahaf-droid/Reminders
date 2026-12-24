@@ -577,16 +577,16 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                SummaryTile("היום", live.count { it.alertMode != "NONE" && bucket(it, now) <= 1 }, "📅", filter == TODAY, Modifier.weight(1f)) {
+                                SummaryTile("היום", live.count { it.alertMode != "NONE" && bucket(it, now) <= 1 }, Icons.Default.DateRange, filter == TODAY, Modifier.weight(1f)) {
                                     filter = if (filter == TODAY) null else TODAY
                                 }
-                                SummaryTile("חוזרות", live.count { it.isRecurring }, "🔁", filter == RECURRING, Modifier.weight(1f)) {
+                                SummaryTile("חוזרות", live.count { it.isRecurring }, AppIcons.Repeat, filter == RECURRING, Modifier.weight(1f)) {
                                     filter = if (filter == RECURRING) null else RECURRING
                                 }
-                                SummaryTile("חשוב", live.count { it.important }, "⭐", filter == IMPORTANT, Modifier.weight(1f)) {
+                                SummaryTile("חשוב", live.count { it.important }, Icons.Default.Star, filter == IMPORTANT, Modifier.weight(1f)) {
                                     filter = if (filter == IMPORTANT) null else IMPORTANT
                                 }
-                                SummaryTile("ללא התראה", live.count { it.alertMode == "NONE" }, "📝", filter == NO_ALERT, Modifier.weight(1f)) {
+                                SummaryTile("ללא התראה", live.count { it.alertMode == "NONE" }, Icons.Default.Edit, filter == NO_ALERT, Modifier.weight(1f)) {
                                     filter = if (filter == NO_ALERT) null else NO_ALERT
                                 }
                             }
@@ -691,9 +691,9 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                         Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("הוסף תזכורת", style = MaterialTheme.typography.titleMedium, color = cs.onSurfaceVariant)
                             Spacer(Modifier.weight(1f))
-                            Text(
-                                "🎤", fontSize = 28.sp,
-                                modifier = Modifier.clip(CircleShape).clickable { startVoice() }.padding(8.dp)
+                            Icon(
+                                AppIcons.Mic, "הקלטה קולית", tint = cs.primary,
+                                modifier = Modifier.size(48.dp).clip(CircleShape).clickable { startVoice() }.padding(10.dp)
                             )
                         }
                     }
@@ -1319,7 +1319,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
 }
 
 @Composable
-private fun SummaryTile(label: String, count: Int, icon: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun SummaryTile(label: String, count: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
         onClick = onClick, modifier = modifier,
@@ -1329,7 +1329,7 @@ private fun SummaryTile(label: String, count: Int, icon: String, selected: Boole
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(icon, fontSize = 18.sp)
+                Icon(icon, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
                 Spacer(Modifier.weight(1f))
                 Text("$count", fontSize = 22.sp, fontWeight = FontWeight.Bold)
             }

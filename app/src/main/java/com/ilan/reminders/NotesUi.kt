@@ -111,7 +111,7 @@ fun TabSwitch(current: String, onReminders: () -> Unit, onNotes: () -> Unit, onD
         shape = RoundedCornerShape(28.dp), color = cs.primary.copy(alpha = 0.10f), shadowElevation = 0.dp
     ) {
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Triple("tasks", "⏰", "תזכורות"), Triple("notes", "📝", "פתקים"), Triple("docs", "📄", "מסמכים"), Triple("diary", "📅", "יומן")).forEach { (key, icon, label) ->
+            listOf(Triple("tasks", Icons.Default.Notifications, "תזכורות"), Triple("notes", Icons.Default.Edit, "פתקים"), Triple("docs", AppIcons.Doc, "מסמכים"), Triple("diary", Icons.Default.DateRange, "יומן")).forEach { (key, icon, label) ->
                 val sel = current == key
                 Surface(
                     onClick = { if (!sel) when (key) { "notes" -> onNotes(); "docs" -> onDocs(); "diary" -> onDiary(); else -> onReminders() } },
@@ -121,8 +121,8 @@ fun TabSwitch(current: String, onReminders: () -> Unit, onNotes: () -> Unit, onD
                     shadowElevation = if (sel) 4.dp else 0.dp
                 ) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Text(icon, fontSize = 17.sp)
-                        Spacer(Modifier.width(3.dp))
+                        Icon(icon, null, Modifier.size(20.dp), tint = if (sel) cs.onPrimary else cs.onSurfaceVariant)
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             label, style = MaterialTheme.typography.labelLarge, fontSize = 15.sp, maxLines = 1, softWrap = false,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
@@ -378,7 +378,7 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                                     )
                                                 }.isSuccess
                                                 if (!ok) Toast.makeText(ctx, "הקלטה קולית לא זמינה", Toast.LENGTH_SHORT).show()
-                                            }) { Text("🎤", fontSize = 18.sp) }
+                                            }) { Icon(AppIcons.Mic, "הקלטה") }
                                             IconButton({ searching = !searching; if (!searching) query = "" }, Modifier.size(48.dp)) { Icon(Icons.Default.Search, "חיפוש") }
                                             Box {
                                                 IconButton({ menuOpen = true }, Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, "תפריט") }
@@ -718,7 +718,7 @@ fun NoteEditorScreen(note: Note, categories: List<Category>, dark: Boolean, onCl
             if (full) TextButton({ full = false }) { Text("⤡ יציאה ממסך מלא") }
             else IconButton({ finish() }) { Icon(Icons.Default.Check, "סיום") }
             Spacer(Modifier.weight(1f))
-            if (!full) TextButton({ dictate() }) { Text("🎤", fontSize = 20.sp) }
+            if (!full) IconButton({ dictate() }) { Icon(AppIcons.Mic, "הכתבה") }
             TextButton({ pinned = !pinned }) { Text("📌", fontSize = 20.sp, modifier = Modifier.alpha(if (pinned) 1f else 0.35f)) }
             Box {
                 TextButton({ colorMenu = true }) { Text("🎨", fontSize = 20.sp) }
