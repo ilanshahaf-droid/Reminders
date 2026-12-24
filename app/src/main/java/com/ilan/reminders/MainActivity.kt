@@ -976,7 +976,6 @@ private fun TaskCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 /** A collapsible settings category: tap the header to open / close it. */
 @Composable
 fun SettingsGroup(title: String, startOpen: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
@@ -993,6 +992,7 @@ fun SettingsGroup(title: String, startOpen: Boolean = false, content: @Composabl
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
