@@ -524,9 +524,11 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
     var typeFilter by remember { mutableStateOf("all") }
     var newDlg by remember { mutableStateOf(false) }
     var openDlg by remember { mutableStateOf(false) }
+    var sortBy by remember { mutableStateOf(ctx.getSharedPreferences("docs", Context.MODE_PRIVATE).getString("sortBy", "recent") ?: "recent") }
+    var sortMenu by remember { mutableStateOf(false) }
     val shown = files.filter { f ->
         (typeFilter == "all" || (typeFilter == "scan" && Docs.sourceOf(ctx, f) == "סריקה") || Docs.ext(f) == typeFilter) && (query.isBlank() || f.shownName.contains(query.trim(), ignoreCase = true))
-    }
+    }.let { l -> when (sortBy) { "name" -> l.sortedBy { it.shownName.lowercase() }; "size" -> l.sortedByDescending { it.length() }; else -> l } }
     fun pickedUri(r: androidx.activity.result.ActivityResult): Uri? {
         val d = r.data ?: return null
         return d.data ?: d.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
@@ -649,7 +651,20 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                         IconButton({ searching = true }, Modifier.size(40.dp)) { Icon(Icons.Default.Search, "חיפוש") }
                     }
                 }
-                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${shown.size} מסמכים", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    Spacer(Modifier.weight(1f))
+                    Box {
+                        TextButton({ sortMenu = true }) { Text("מיון: " + when (sortBy) { "name" -> "שם"; "size" -> "גודל"; else -> "אחרונים" } + " ▾") }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            listOf("recent" to "אחרונים (מקובץ לפי זמן)", "name" to "שם", "size" to "גודל").forEach { (k, l) ->
+                                DropdownMenuItem(text = { Text(l, fontWeight = if (sortBy == k) FontWeight.Bold else FontWeight.Normal) }, onClick = {
+                                    sortMenu = false; sortBy = k; ctx.getSharedPreferences("docs", Context.MODE_PRIVATE).edit().putString("sortBy", k).apply()
+                                })
+                            }
+                        }
+                    }
+                }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 150.dp)) {
                     if (files.isEmpty()) item {
                         Text(
@@ -660,7 +675,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                     if (files.isNotEmpty() && shown.isEmpty()) item { Text("לא נמצאו מסמכים", Modifier.padding(vertical = 24.dp), color = cs.onSurfaceVariant) }
                     shown.forEachIndexed { idx, f ->
                       val sec = Docs.sectionOf(ctx, f)
-                      if (idx == 0 || sec != Docs.sectionOf(ctx, shown[idx - 1])) item(key = "h_$sec") {
+                      if (sortBy == "recent" && (idx == 0 || sec != Docs.sectionOf(ctx, shown[idx - 1]))) item(key = "h_$sec") {
                           Text(sec, Modifier.padding(top = 10.dp, bottom = 2.dp, start = 4.dp), style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant, fontWeight = FontWeight.Bold)
                       }
                       item(key = f.name) {
@@ -2105,10 +2120,12 @@ fun PdfOrganizerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
 
 @Composable
 private fun TypeChip(label: String, on: Boolean, col: Color, onClick: () -> Unit) {
+    // one neutral style for every filter; only the selected one is coloured (the file-type colour belongs to the file icon, not the filter)
+    val cs = MaterialTheme.colorScheme
     val sh = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
-    Text(label, Modifier.clip(sh).background(if (on) col else col.copy(alpha = 0.08f))
-        .border(1.5.dp, col, sh).clickable(onClick = onClick).padding(horizontal = 7.dp, vertical = 6.dp),
-        color = if (on) Color.White else col, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    Text(label, Modifier.heightIn(min = 36.dp).clip(sh).background(if (on) cs.primary else Color.Transparent)
+        .border(1.dp, if (on) cs.primary else cs.outline, sh).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+        color = if (on) cs.onPrimary else cs.onSurfaceVariant, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, maxLines = 1, softWrap = false)
 }
 
 /** File name for display: names that arrived percent-encoded (e.g. from an email attachment) are shown decoded. */

@@ -575,7 +575,7 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                             val live = tasks.filter { !it.done }
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 SummaryTile("היום", live.count { it.alertMode != "NONE" && bucket(it, now) <= 1 }, AppIcons.DateRange, filter == TODAY, Modifier.weight(1f)) {
                                     filter = if (filter == TODAY) null else TODAY
@@ -1322,18 +1322,15 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
 private fun SummaryTile(label: String, count: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        onClick = onClick, modifier = modifier,
+        onClick = onClick, modifier = modifier.heightIn(min = 40.dp),
         shape = RoundedCornerShape(20.dp),
         color = if (selected) cs.primaryContainer else cs.surface,
-        shadowElevation = 1.dp
+        shadowElevation = if (selected) 0.dp else 1.dp
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(20.dp), tint = cs.onSurfaceVariant)
-                Spacer(Modifier.weight(1f))
-                Text("$count", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            }
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text("$count", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (selected) cs.onPrimaryContainer else cs.onSurface)
+            Spacer(Modifier.width(4.dp))
+            Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false, color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant)
         }
     }
 }

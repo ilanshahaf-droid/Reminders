@@ -576,8 +576,8 @@ private fun NoteCard(
                 )
                 if (n.locked) Text("🔒 פתק נעול", color = cs.onSurfaceVariant)
                 else if (n.plain.isNotBlank()) Text(
-                    n.plain, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface.copy(alpha = 0.85f),
-                    maxLines = 8, overflow = TextOverflow.Ellipsis
+                    n.plain, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp), color = cs.onSurface.copy(alpha = 0.85f),
+                    maxLines = 4, overflow = TextOverflow.Ellipsis
                 )
                 if (!n.locked && n.title.isBlank() && n.plain.isBlank()) Text("פתק ריק", color = cs.onSurfaceVariant)
                 if (cat != null) Row(verticalAlignment = Alignment.CenterVertically) {
