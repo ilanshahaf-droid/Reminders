@@ -358,8 +358,8 @@ object Sync {
                 if (arr.length() == 0) continue
                 val bytes = android.util.Base64.decode(arr.getJSONObject(0).getString("data"), android.util.Base64.DEFAULT)
                 val f = java.io.File(dir, name)
-                val tmp = java.io.File(dir, "$name.part"); tmp.writeBytes(bytes)
-                if (!tmp.renameTo(f)) { f.writeBytes(bytes); tmp.delete() }
+                val tmp = java.io.File(dir, "$name.part"); tmp.docWrite(bytes)
+                if (!tmp.renameTo(f)) { f.docWrite(bytes); tmp.delete() }
                 f.setLastModified(ru); downloaded++
             }
         }
@@ -371,7 +371,7 @@ object Sync {
             if (ru != null && f.lastModified() <= ru + 2000) continue
             if (name in remoteDeleted && ru != null && f.lastModified() <= ru) continue
             if (f.length() > 6L * 1024 * 1024) { bigAll.add(name); if (name in hiddenBig) continue; tooBig.add("${f.nameWithoutExtension} (${"%.1f".format(f.length() / 1048576.0)}MB)"); continue }
-            val bytes = f.readBytes(); val mod = f.lastModified()
+            val bytes = f.docBytes(); val mod = f.lastModified()
             val row = JSONObject().put("name", name).put("size", bytes.size).put("updated_at", mod).put("deleted", false)
                 .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
             val r = http("POST", "$base/rest/v1/rem_docs?on_conflict=user_id,name", h + ("Prefer" to "resolution=merge-duplicates,return=minimal"), JSONArray().put(row).toString())

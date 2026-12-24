@@ -44,7 +44,7 @@ object Backup {
                 z.write(JSONObject().put("app", "seder-yom").put("version", 1).put("time", System.currentTimeMillis())
                     .put("tasks", tasks).put("notes", notes).put("categories", cats).toString().toByteArray(Charsets.UTF_8))
                 z.closeEntry()
-                docs.forEach { f -> z.putNextEntry(ZipEntry("docs/" + f.name).also { it.time = f.lastModified() }); f.inputStream().use { it.copyTo(z) }; z.closeEntry() }
+                docs.forEach { f -> z.putNextEntry(ZipEntry("docs/" + f.name).also { it.time = f.lastModified() }); z.write(f.docBytes()); z.closeEntry() }
             }
             val pw = password(c)
             c.contentResolver.openOutputStream(uri, "wt")!!.use { os ->
@@ -99,7 +99,7 @@ object Backup {
                         if (name.isNotBlank() && name != "." && name != ".." && f.canonicalPath.startsWith(dirCanon) &&
                             (!f.exists() || (e.time > f.lastModified() + 2000))) {
                             val bytes = readLimited(z, MAX_TOTAL - total); total += bytes.size
-                            f.writeBytes(bytes); if (e.time > 0) f.setLastModified(e.time); docsBack++
+                            f.docWrite(bytes); if (e.time > 0) f.setLastModified(e.time); docsBack++
                         }
                     }
                     if (total > MAX_TOTAL) error("הגיבוי גדול מדי")

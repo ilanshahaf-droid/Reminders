@@ -52,6 +52,7 @@ object GalleryLink {
         val f = Docs.unique(c, title, "pdf")
         f.outputStream().use { pdf.writeTo(it) }
         pdf.close()
+        DocCrypt.encryptInPlace(f)
         Docs.setSource(c, f.name, "גלריה+")
         f
     }.getOrNull()

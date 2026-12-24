@@ -35,7 +35,8 @@ object Ocr {
         val sb = StringBuilder()
         try {
             if (!api.init(ensureData(c), "heb+eng")) error("init")
-            ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            val plain = DocCrypt.plainCopy(c, f, "ocr_" + f.name)
+            try { ParcelFileDescriptor.open(plain, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 PdfRenderer(pfd).use { r ->
                     for (i in 0 until r.pageCount) {
                         withContext(Dispatchers.Main) { progress(i + 1, r.pageCount) }
@@ -51,7 +52,7 @@ object Ocr {
                         }
                     }
                 }
-            }
+            } } finally { plain.delete() }
         } finally { runCatching { api.recycle() } }
         val out = sb.toString().trim()
         sidecar(c, f).writeText(out)

@@ -104,6 +104,7 @@ object DocLinks {
         var k = 1
         while (f.exists()) { name = name.substringBeforeLast('.') + " ($k)." + ext; f = File(Docs.dir(c), name); k++ }
         c.contentResolver.openInputStream(u)?.use { i -> f.outputStream().use { o -> i.copyTo(o) } } ?: return null
+        DocCrypt.encryptInPlace(f)
         name
     }.getOrNull()
 }

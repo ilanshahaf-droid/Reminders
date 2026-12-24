@@ -13,8 +13,8 @@ android {
         applicationId = "com.ilan.reminders"
         minSdk = 26
         targetSdk = 34
-        versionCode = 263
-        versionName = "263"
+        versionCode = 264
+        versionName = "264"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // on-device voice transcription (whisper.cpp): 64-bit phones only, always optimized (a debug build of it would be ~20x slower)
         externalNativeBuild {

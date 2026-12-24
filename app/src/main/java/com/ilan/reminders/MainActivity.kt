@@ -983,7 +983,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
     val fsOk = remember(tick) { fullScreenOk(ctx) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("הגדרות · v263") },
+        title = { Text("הגדרות · v264") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val prefs = remember { ctx.getSharedPreferences("app", Context.MODE_PRIVATE) }
@@ -1079,6 +1079,14 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                         st.startsWith("failed") -> "⚠️ הצפנת המסד נכשלה, והנתונים נשארו כמו שהיו ולא אבדו: " + st.removePrefix("failed: ")
                         else -> "מסד הנתונים: בדיקה בהפעלה הבאה"
                     }, style = MaterialTheme.typography.bodySmall, color = if (st == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
+                }
+                run {
+                    val ds = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getString("docEncState", "") ?: ""
+                    Text(when {
+                        ds == "encrypted" -> "🔒 המסמכים (Word, PDF, גיליונות, מצגות) מוצפנים במכשיר"
+                        ds.startsWith("partial") -> "⚠️ חלק מהמסמכים עוד לא הוצפנו (" + ds.substringAfter(":") + "). הם נשארו תקינים ויוצפנו בהפעלה הבאה."
+                        else -> "המסמכים: בדיקת הצפנה בהפעלה הבאה"
+                    }, style = MaterialTheme.typography.bodySmall, color = if (ds == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
                 }
                 Text("פרטיות", fontWeight = FontWeight.Bold)
                 var hideLock by remember { mutableStateOf(Privacy.hideOnLock(ctx)) }

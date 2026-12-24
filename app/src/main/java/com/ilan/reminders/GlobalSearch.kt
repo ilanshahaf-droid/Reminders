@@ -136,8 +136,9 @@ object DocText {
         cache[key] ?: run {
             val entries = if (f.extension.equals("xlsx", true)) listOf("xl/sharedStrings.xml") else listOf("word/document.xml")
             val sb = StringBuilder()
-            java.util.zip.ZipFile(f).use { z ->
-                entries.forEach { n -> z.getEntry(n)?.let { e -> sb.append(z.getInputStream(e).bufferedReader().readText()) } }
+            java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(f.docBytes())).use { z ->
+                var e = z.nextEntry
+                while (e != null) { if (e.name in entries) sb.append(z.bufferedReader().readText()); e = z.nextEntry }
             }
             val t = sb.toString().replace(Regex("</(w:p|si)>"), "\n").replace(Regex("<[^>]+>"), "")
                 .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")

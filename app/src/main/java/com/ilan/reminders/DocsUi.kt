@@ -162,9 +162,10 @@ object Docs {
         if (ext !in setOf("docx", "pdf", "xlsx", "pptx")) { lastError = "סוג קובץ לא נתמך ($name)"; return null }
         val same = File(dir(c), clean(name.substringBeforeLast('.')) + "." + ext)
         val size = runCatching { c.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
-        if (same.exists() && size > 0 && same.length() == size) return same.also { it.setLastModified(System.currentTimeMillis()) }
+        if (same.exists() && size > 0 && DocCrypt.plainLength(same) == size) return same.also { it.setLastModified(System.currentTimeMillis()) }
         val out = unique(c, name.substringBeforeLast('.'), ext)
         c.contentResolver.openInputStream(uri)?.use { ins -> out.outputStream().use { ins.copyTo(it) } }
+        DocCrypt.encryptInPlace(out)
         out
     }.onFailure { lastError = (it::class.java.simpleName + ": " + (it.message ?: "")).take(120) }.getOrNull()
 
@@ -201,7 +202,7 @@ object Docs {
             if (m == 0L || m != recMod(c, f)) {
                 val tmp = File(f.parentFile, f.name + ".dl")
                 c.contentResolver.openInputStream(u)?.use { ins -> tmp.outputStream().use { ins.copyTo(it) } } ?: error("no stream")
-                if (tmp.length() > 0) { f.writeBytes(tmp.readBytes()); setLink(c, f, u, m) }
+                if (tmp.length() > 0) { f.docWrite(tmp.readBytes()); setLink(c, f, u, m) }
                 tmp.delete()
             }
             true
@@ -220,7 +221,7 @@ object Docs {
                     h.post { Toast.makeText(app, "הקובץ בענן השתנה במקום אחר – השינויים נשמרו רק בטלפון. השתמש ב\"שמור בענן\" כדי לדרוס.", Toast.LENGTH_LONG).show() }
                     return@Thread
                 }
-                app.contentResolver.openOutputStream(u, "wt")?.use { it.write(f.readBytes()) } ?: error("no stream")
+                app.contentResolver.openOutputStream(u, "wt")?.use { it.write(f.docBytes()) } ?: error("no stream")
                 setLink(app, f, u, cloudMod(app, u))
                 h.post { Toast.makeText(app, "נשמר גם בענן ☁️", Toast.LENGTH_SHORT).show() }
             } catch (e: Exception) {
@@ -262,12 +263,13 @@ object Docs {
     fun linkTo(c: Context, f: File, uri: Uri): Boolean {
         keep(c, uri)
         return runCatching {
-            c.contentResolver.openOutputStream(uri, "wt")?.use { it.write(f.readBytes()) } ?: error("no stream")
+            c.contentResolver.openOutputStream(uri, "wt")?.use { it.write(f.docBytes()) } ?: error("no stream")
             setLink(c, f, uri, cloudMod(c, uri)); true
         }.getOrDefault(false)
     }
 
-    fun uri(c: Context, f: File): Uri = FileProvider.getUriForFile(c, c.packageName + ".files", f)
+    /** a readable copy in the cache for another app (the stored file is encrypted) */
+    fun uri(c: Context, f: File): Uri = FileProvider.getUriForFile(c, c.packageName + ".files", DocCrypt.plainCopy(c, f, "" + System.currentTimeMillis() % 100000 + "_" + f.name))
     fun mime(f: File) =
         when (ext(f)) { "pdf" -> "application/pdf"; "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"; else -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }
 
@@ -323,7 +325,7 @@ fun SaveAsDialog(file: File, onDismiss: () -> Unit, onSavedLocal: () -> Unit, on
                             val target = adopt(picked ?: name)
                             Docs.linkTo(ctx, target, uri)
                         } else {
-                            ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(file.readBytes()) } ?: error("no stream")
+                            ctx.contentResolver.openOutputStream(uri, "wt")?.use { it.write(file.docBytes()) } ?: error("no stream")
                             adopt(Docs.displayName(ctx, uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: name)
                             true
                         }
@@ -348,7 +350,7 @@ fun SaveAsDialog(file: File, onDismiss: () -> Unit, onSavedLocal: () -> Unit, on
     fun sendTo(pkg: String, label: String) {
         val f = File(File(ctx.cacheDir, "share").apply { mkdirs() }, fname())
         runCatching {
-            file.copyTo(f, overwrite = true)
+            f.writeBytes(file.docBytes())
             val i = Intent(Intent.ACTION_SEND).setType(Docs.mime(file))
                 .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f))
                 .putExtra(Intent.EXTRA_TITLE, fname()).putExtra(Intent.EXTRA_SUBJECT, fname())
@@ -853,7 +855,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                         Button({
                             compressDlg = false; compressFile = null; compressOrig = cf.length()
                             scope.launch {
-                                val b = withContext(Dispatchers.IO) { cf.readBytes() }
+                                val b = withContext(Dispatchers.IO) { cf.docBytes() }
                                 job = PdfJobSpec("compress", cf.nameWithoutExtension + " (דחוס)", listOf(b to "application/pdf"), lv)
                             }
                         }, Modifier.fillMaxWidth()) { Text(label) }
@@ -928,7 +930,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                     val picked = mergePick.map { File(Docs.dir(ctx), it) }.filter { it.exists() }
                     mergeDlg = false
                     if (picked.size >= 2) scope.launch {
-                        val blobs = withContext(Dispatchers.IO) { picked.map { it.readBytes() to "application/pdf" } }
+                        val blobs = withContext(Dispatchers.IO) { picked.map { it.docBytes() to "application/pdf" } }
                         job = PdfJobSpec("merge", "איחוד PDF", blobs)
                     } else Toast.makeText(ctx, "בחר לפחות שני קבצים", Toast.LENGTH_SHORT).show()
                 }, enabled = mergePick.size >= 2) { Text("אחד") }
@@ -944,7 +946,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                 scope.launch(Dispatchers.IO) {
                     val out = runCatching {
                         val f = Docs.unique(ctx, spec.name, "pdf")
-                        f.writeBytes(Base64.decode(b64, Base64.DEFAULT)); f
+                        f.docWrite(Base64.decode(b64, Base64.DEFAULT)); f
                     }.getOrNull()
                     withContext(Dispatchers.Main) {
                         if (out != null) {
@@ -1082,7 +1084,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
         if (r.resultCode == android.app.Activity.RESULT_OK && !text.isNullOrBlank())
             web.value?.evaluateJavascript("NE.insert(${org.json.JSONObject.quote(text + " ")})", null)
     }
-    val initial = remember { file?.let { Base64.encodeToString(it.readBytes(), Base64.NO_WRAP) } ?: "" }
+    val initial = remember { file?.let { Base64.encodeToString(it.docBytes(), Base64.NO_WRAP) } ?: "" }
 
     fun exportPdf(thenClose: Boolean) {
         val w = web.value ?: return
@@ -1143,8 +1145,8 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
             if (!t.exists() && f.renameTo(t)) { Sync.markDocGone(ctx, f.name); Docs.renameFav(ctx, f.name, t.name); Docs.renameLink(ctx, f.name, t.name); f = t }
         }
         val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(f)) { f.writeBytes(bytes); tmp.delete() }
+        tmp.docWrite(bytes)
+        if (!tmp.renameTo(f)) { f.docWrite(bytes); tmp.delete() }
         Docs.push(ctx, f)
         cur = f
     }
@@ -1422,7 +1424,7 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     var moreMenu by remember { mutableStateOf(false) }
     val web = remember { mutableStateOf<WebView?>(null) }
     LaunchedEffect(fs.value) { web.value?.evaluateJavascript(fsJs(fs.value), null); delay(400); web.value?.evaluateJavascript("window.__fsFit&&window.__fsFit(" + fs.value + ")", null) }
-    val initial = remember { Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }
+    val initial = remember { Base64.encodeToString(file.docBytes(), Base64.NO_WRAP) }
 
     fun save(copy: Boolean, thenClose: Boolean) {
         if (saving) return
@@ -1501,8 +1503,8 @@ fun PdfViewerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                                     val target = if (asCopy) Docs.unique(ctx, cur.nameWithoutExtension + " - מסומן", "pdf") else cur
                                     val tmp = File(target.parentFile, target.name + ".tmp")
-                                    tmp.writeBytes(bytes)
-                                    if (!tmp.renameTo(target)) { target.writeBytes(bytes); tmp.delete() }
+                                    tmp.docWrite(bytes)
+                                    if (!tmp.renameTo(target)) { target.docWrite(bytes); tmp.delete() }
                                     cur = target
                                     Docs.push(ctx, target)
                                 }.isSuccess
@@ -1569,7 +1571,7 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     var moreMenu by remember { mutableStateOf(false) }
     val web = remember { mutableStateOf<WebView?>(null) }
     LaunchedEffect(fs.value) { web.value?.evaluateJavascript(fsJs(fs.value), null) }
-    val initial = remember { if (file.exists()) Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) else "" }
+    val initial = remember { if (file.exists()) Base64.encodeToString(file.docBytes(), Base64.NO_WRAP) else "" }
 
     fun save(copy: Boolean, thenClose: Boolean) {
         if (saving) return
@@ -1642,8 +1644,8 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                                     val target = if (asCopy) Docs.unique(ctx, cur.nameWithoutExtension + " - עותק", "xlsx") else cur
                                     val tmp = File(target.parentFile, target.name + ".tmp")
-                                    tmp.writeBytes(bytes)
-                                    if (!tmp.renameTo(target)) { target.writeBytes(bytes); tmp.delete() }
+                                    tmp.docWrite(bytes)
+                                    if (!tmp.renameTo(target)) { target.docWrite(bytes); tmp.delete() }
                                     cur = target
                                     Docs.push(ctx, target)
                                 }.isSuccess
@@ -1708,7 +1710,7 @@ fun SlideScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     }
     DisposableEffect(Unit) { onDispose { actv?.window?.let { w -> androidx.core.view.WindowCompat.getInsetsController(w, w.decorView).show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) } } }
     val web = remember { mutableStateOf<WebView?>(null) }
-    val initial = remember { if (file.exists()) Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) else "" }
+    val initial = remember { if (file.exists()) Base64.encodeToString(file.docBytes(), Base64.NO_WRAP) else "" }
 
     fun save(copy: Boolean, thenClose: Boolean) {
         if (saving) return
@@ -1779,8 +1781,8 @@ fun SlideScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                                     val bytes = Base64.decode(b64, Base64.DEFAULT)
                                     val target = if (asCopy) Docs.unique(ctx, cur.nameWithoutExtension + " - עותק", "pptx") else cur
                                     val tmp = File(target.parentFile, target.name + ".tmp")
-                                    tmp.writeBytes(bytes)
-                                    if (!tmp.renameTo(target)) { target.writeBytes(bytes); tmp.delete() }
+                                    tmp.docWrite(bytes)
+                                    if (!tmp.renameTo(target)) { target.docWrite(bytes); tmp.delete() }
                                     cur = target
                                     Docs.push(ctx, target)
                                 }.isSuccess
@@ -1893,7 +1895,7 @@ fun PdfOrganizerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     var closeAfter by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val web = remember { mutableStateOf<WebView?>(null) }
-    val initial = remember { Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }
+    val initial = remember { Base64.encodeToString(file.docBytes(), Base64.NO_WRAP) }
 
     fun save(thenClose: Boolean) {
         if (saving) return
@@ -1931,12 +1933,12 @@ fun PdfOrganizerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                                 val bytes = Base64.decode(b64, Base64.DEFAULT)
                                 if (kind == "extract") {
                                     val f = Docs.unique(ctx, file.nameWithoutExtension + " - חלק", "pdf")
-                                    f.writeBytes(bytes)
+                                    f.docWrite(bytes)
                                     Toast.makeText(ctx, "נוצר קובץ חדש: ${f.nameWithoutExtension}", Toast.LENGTH_LONG).show()
                                 } else {
                                     val tmp = File(file.parentFile, file.name + ".tmp")
-                                    tmp.writeBytes(bytes)
-                                    if (!tmp.renameTo(file)) { file.writeBytes(bytes); tmp.delete() }
+                                    tmp.docWrite(bytes)
+                                    if (!tmp.renameTo(file)) { file.docWrite(bytes); tmp.delete() }
                                     Docs.push(ctx, file)
                                     saving = false; dirty = false
                                     Toast.makeText(ctx, "נשמר", Toast.LENGTH_SHORT).show()

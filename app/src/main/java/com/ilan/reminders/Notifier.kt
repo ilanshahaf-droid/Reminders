@@ -27,6 +27,8 @@ class App : Application() {
         super.onCreate()
         getSystemService(NotificationManager::class.java).deleteNotificationChannel("reminders_v1")
         Secure.migrate(this)
+        DocCrypt.init(this)
+        Thread { runCatching { DocCrypt.migrateAll(this) } }.start()   // encrypts documents that are still plain (verified, one by one)
         // keep the stack trace of a crash on the phone (no secrets in it) so it can be read in Settings and sent for a fix
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
