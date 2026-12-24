@@ -423,6 +423,7 @@ object Sync {
     suspend fun syncNow(c: Context): String = withContext(Dispatchers.IO) { mutex.withLock {
         val p = prefs(c)
         val status = try {
+            if (DbCrypto.isLocked(c)) return@withLock "המסד המוצפן נעול – הסנכרון נעצר עד שתחליט מה לעשות"
             if (!configured(c)) return@withLock "חסרים פרטי חיבור"
             val base = p.getString("url", "")!!
             val key = p.getString("key", "")!!

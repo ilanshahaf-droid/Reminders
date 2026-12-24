@@ -102,6 +102,8 @@ abstract class AppDb : RoomDatabase() {
         fun get(c: Context): AppDb = inst ?: synchronized(this) {
             inst ?: DbCrypto.open(c).also { inst = it }
         }
+        /** forget the open instance (after the user chose to start a fresh database) */
+        fun drop() = synchronized(this) { runCatching { inst?.close() }; inst = null }
     }
 }
 

@@ -29,6 +29,7 @@ object DocCrypt {
                 val p = c.getSharedPreferences("app", Context.MODE_PRIVATE)
                 var hex = Secure.get(p, "docKey")
                 if (hex.length != 64) {
+                    if ((p.getString("docKey", "") ?: "").isNotEmpty()) error("document key present but unreadable")   // never replace it silently
                     val b = ByteArray(32).also { SecureRandom().nextBytes(it) }
                     hex = b.joinToString("") { "%02x".format(it) }
                     p.edit().putString("docKey", Secure.enc(hex)).commit()

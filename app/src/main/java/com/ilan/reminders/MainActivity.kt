@@ -404,6 +404,33 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
             )
         }
     }
+    var lockDlg by remember { mutableStateOf(DbCrypto.isLocked(ctx)) }
+    var lockSure by remember { mutableStateOf(false) }
+    if (lockDlg) AlertDialog(onDismissRequest = {}, title = { Text("המסד המוצפן לא נפתח") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("מפתח ההצפנה של התזכורות והפתקים אינו זמין (למשל אחרי איפוס מכשיר, שינוי נעילת מסך או תקלה זמנית). לא נמחק ולא שונה דבר.")
+            Text("עד שתחליט: האפליקציה פועלת על מסד זמני ריק, והסנכרון והגיבוי נעצרו כדי לא לדרוס נתונים תקינים.")
+            Text("אם תתחיל מחדש, נתונים שלא סונכרנו ולא גובו עלולים לא לחזור. הקובץ הישן יישמר ולא יימחק.", fontWeight = FontWeight.Bold)
+            TextButton({ lockDlg = false }) { Text("השאר נעול והמשך כרגע") }
+        } },
+        confirmButton = { TextButton({ AppDb.drop(); (ctx as? Activity)?.recreate() }) { Text("נסה שוב") } },
+        dismissButton = { TextButton({ lockSure = true }) { Text("התחל מסד ריק…") } })
+    if (lockSure) AlertDialog(onDismissRequest = { lockSure = false }, title = { Text("להתחיל מסד ריק?") },
+        text = { Text("הקובץ הישן יישמר בצד. נתונים שלא סונכרנו ולא גובו לא יופיעו באפליקציה. אחרי זה אפשר לשחזר מגיבוי או מהסנכרון.") },
+        confirmButton = { TextButton({ lockSure = false; lockDlg = false; DbCrypto.confirmReset(ctx); (ctx as? Activity)?.recreate() }) { Text("כן, התחל מסד ריק") } },
+        dismissButton = { TextButton({ lockSure = false }) { Text("ביטול") } })
+    var backupWarn by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        val ap = ctx.getSharedPreferences("app", Context.MODE_PRIVATE)
+        if (DbCrypto.state(ctx) == "encrypted" && System.currentTimeMillis() - ap.getLong("backupWarnAt", 0L) > 24L * 3600_000) {
+            val last = Backup.autoLast(ctx); val days = (System.currentTimeMillis() - last) / 86_400_000L
+            val msg = when { Backup.autoFolder(ctx) == null -> "לא הוגדרה תיקיית גיבוי אוטומטי."; last == 0L -> "עוד לא בוצע גיבוי אוטומטי."; days >= 3 -> "הגיבוי האוטומטי האחרון היה לפני $days ימים."; else -> null }
+            if (msg != null) { backupWarn = msg; ap.edit().putLong("backupWarnAt", System.currentTimeMillis()).apply() }
+        }
+    }
+    backupWarn?.let { m -> AlertDialog(onDismissRequest = { backupWarn = null }, title = { Text("אין גיבוי עדכני") },
+        text = { Text(m + " אם המפתח המוצפן יאבד, נתונים שלא סונכרנו לא יחזרו. הגדרות ← גיבוי: בחר תיקייה והגדר סיסמה.") },
+        confirmButton = { TextButton({ backupWarn = null }) { Text("הבנתי") } }) }
     LaunchedEffect(Unit) {
         if (Build.VERSION.SDK_INT >= 33) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         val act = ctx as? Activity
@@ -1185,7 +1212,8 @@ fun SettingsDialog(tick: Int, categories: List<Category>, onDismiss: () -> Unit)
                         val st = DbCrypto.state(ctx)
                         Text(when {
                             st == "encrypted" -> "🔒 מסד הנתונים (תזכורות ופתקים) מוצפן במכשיר"
-                            st == "unreadable-reset" -> "⚠️ מפתח ההצפנה אבד (איפוס מכשיר או שינוי נעילת מסך). המסד התחיל מחדש, והנתונים יחזרו מהסנכרון או מהגיבוי."
+                            st == "locked" -> "⚠️ המסד המוצפן לא נפתח (המפתח אינו זמין). לא שונה דבר בקבצים; הסנכרון והגיבוי נעצרו עד להחלטה."
+                            st == "unreadable-reset" -> "⚠️ מפתח ההצפנה אבד (איפוס מכשיר או שינוי נעילת מסך). לפי בקשתך נפתח מסד חדש; הקובץ הישן נשמר (" + (ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getString("dbUnreadableFile", "") ?: "") + "). הנתונים יחזרו מהסנכרון או מהגיבוי."
                             st.startsWith("failed") -> "⚠️ הצפנת המסד נכשלה, והנתונים נשארו כמו שהיו ולא אבדו: " + st.removePrefix("failed: ")
                             else -> "מסד הנתונים: בדיקה בהפעלה הבאה"
                         }, style = MaterialTheme.typography.bodySmall, color = if (st == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)

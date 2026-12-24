@@ -32,6 +32,7 @@ object Backup {
     fun ext(c: Context) = if (hasPassword(c)) ".sybk" else ".zip"
 
     suspend fun export(c: Context, uri: Uri): String = withContext(Dispatchers.IO) {
+        if (DbCrypto.isLocked(c)) return@withContext "המסד המוצפן נעול – הגיבוי נעצר כדי שלא ידרוס עותקים תקינים"
         val tmp = File.createTempFile("backup", ".zip", c.cacheDir)
         try {
             val db = AppDb.get(c)

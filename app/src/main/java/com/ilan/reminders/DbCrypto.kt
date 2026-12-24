@@ -30,8 +30,16 @@ object DbCrypto {
     fun state(c: Context): String = prefs(c).getString("dbEncState", "") ?: ""
     private fun setState(c: Context, s: String) = prefs(c).edit().putString("dbEncState", s).commit()
 
-    private fun key(c: Context): ByteArray {
-        var k = Secure.get(prefs(c), KEY)
+    /** the database exists but its key cannot be used: nothing is changed on disk until the user decides (see [confirmReset]) */
+    class Locked(msg: String) : Exception(msg)
+
+    fun isLocked(c: Context) = state(c) == "locked"
+
+    /** [mayCreate] is false when an encrypted database already exists: a missing or undecryptable key must never be replaced silently. */
+    private fun key(c: Context, mayCreate: Boolean): ByteArray {
+        val raw = prefs(c).getString(KEY, "") ?: ""
+        var k = Secure.dec(raw)
+        if (k.isEmpty() && (raw.isNotEmpty() || !mayCreate)) throw Locked("מפתח ההצפנה אינו זמין")
         if (k.isEmpty()) {
             val b = ByteArray(32).also { SecureRandom().nextBytes(it) }
             k = b.joinToString("") { "%02x".format(it) }
@@ -64,9 +72,12 @@ object DbCrypto {
         val main = c.getDatabasePath(NAME)
         main.parentFile?.mkdirs()
         return try {
-            val k = key(c)
+            val hasEnc = main.exists() && main.length() > 0 && !isPlain(main)
+            val k = key(c, !hasEnc)
             if (main.exists() && isPlain(main)) migrate(c, k)
             openEncrypted(c, k)
+        } catch (e: Locked) {
+            lockedDb(c, e.message ?: "")
         } catch (e: Throwable) {
             setState(c, "failed: " + (e.message ?: e.javaClass.simpleName).take(150))
             // keep working on the plain data if it still exists in its original place
@@ -80,15 +91,33 @@ object DbCrypto {
         fun tryOpen(): AppDb { val db = encRoom(c, k); db.openHelper.writableDatabase; return db }
         return try { tryOpen().also { if (state(c) != "encrypted") setState(c, "encrypted") } }
         catch (e: Throwable) {
-            // wrong or lost key (reset phone, changed lock screen): keep the unreadable file aside and start empty; sync and the backup bring the data back
-            runCatching { files(c, NAME).forEach { f -> if (f.exists()) f.renameTo(File(f.path.replace(NAME, "reminders_unreadable.db"))) } }
-            prefs(c).edit().remove(KEY).commit()
-            val k2 = key(c)
-            setState(c, "unreadable-reset")
-            tryOpen2(c, k2)
+            // wrong or lost key (reset phone, changed lock screen): NOTHING is touched. The app runs on a temporary empty in-memory
+            // database, sync and backup are blocked, and the user is asked what to do (retry / start empty).
+            throw Locked("המסד לא נפתח: " + (e.message ?: e.javaClass.simpleName).take(120))
         }
     }
-    private fun tryOpen2(c: Context, k: ByteArray): AppDb { val db = encRoom(c, k); db.openHelper.writableDatabase; return db }
+
+    private fun lockedDb(c: Context, why: String): AppDb {
+        setState(c, "locked")
+        prefs(c).edit().putString("dbLockWhy", why).commit()
+        return Room.inMemoryDatabaseBuilder(c.applicationContext, AppDb::class.java).fallbackToDestructiveMigration().build()
+    }
+
+    /**
+     * Only after the user confirmed: the unreadable files are kept (never deleted) under a time-stamped name together with the old
+     * key blob, a new key is made and an empty encrypted database starts. Returns the saved file name.
+     */
+    fun confirmReset(c: Context): String {
+        val ts = System.currentTimeMillis()
+        val tag = "reminders_unreadable_$ts.db"
+        files(c, NAME).forEach { f -> if (f.exists()) f.renameTo(File(f.path.replace(NAME, tag))) }
+        val old = prefs(c).getString(KEY, "") ?: ""
+        val e = prefs(c).edit()
+        if (old.isNotEmpty()) e.putString("dbKeyOld_$ts", old)
+        e.remove(KEY).putString("dbEncState", "unreadable-reset").putString("dbUnreadableFile", tag).commit()
+        AppDb.drop()
+        return tag
+    }
 
     private fun migrate(c: Context, k: ByteArray) {
         val main = c.getDatabasePath(NAME)
