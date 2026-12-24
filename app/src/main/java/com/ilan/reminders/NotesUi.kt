@@ -111,7 +111,7 @@ fun TabSwitch(current: String, onReminders: () -> Unit, onNotes: () -> Unit, onD
         shape = RoundedCornerShape(28.dp), color = cs.primary.copy(alpha = 0.10f), shadowElevation = 0.dp
     ) {
         Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Triple("tasks", Icons.Default.Notifications, "תזכורות"), Triple("notes", Icons.Default.Edit, "פתקים"), Triple("docs", AppIcons.Doc, "מסמכים"), Triple("diary", Icons.Default.DateRange, "יומן")).forEach { (key, icon, label) ->
+            listOf(Triple("tasks", AppIcons.Notifications, "תזכורות"), Triple("notes", AppIcons.Edit, "פתקים"), Triple("docs", AppIcons.Doc, "מסמכים"), Triple("diary", AppIcons.DateRange, "יומן")).forEach { (key, icon, label) ->
                 val sel = current == key
                 Surface(
                     onClick = { if (!sel) when (key) { "notes" -> onNotes(); "docs" -> onDocs(); "diary" -> onDiary(); else -> onReminders() } },

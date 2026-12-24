@@ -577,16 +577,16 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                SummaryTile("היום", live.count { it.alertMode != "NONE" && bucket(it, now) <= 1 }, Icons.Default.DateRange, filter == TODAY, Modifier.weight(1f)) {
+                                SummaryTile("היום", live.count { it.alertMode != "NONE" && bucket(it, now) <= 1 }, AppIcons.DateRange, filter == TODAY, Modifier.weight(1f)) {
                                     filter = if (filter == TODAY) null else TODAY
                                 }
                                 SummaryTile("חוזרות", live.count { it.isRecurring }, AppIcons.Repeat, filter == RECURRING, Modifier.weight(1f)) {
                                     filter = if (filter == RECURRING) null else RECURRING
                                 }
-                                SummaryTile("חשוב", live.count { it.important }, Icons.Default.Star, filter == IMPORTANT, Modifier.weight(1f)) {
+                                SummaryTile("חשוב", live.count { it.important }, AppIcons.Star, filter == IMPORTANT, Modifier.weight(1f)) {
                                     filter = if (filter == IMPORTANT) null else IMPORTANT
                                 }
-                                SummaryTile("ללא התראה", live.count { it.alertMode == "NONE" }, Icons.Default.Edit, filter == NO_ALERT, Modifier.weight(1f)) {
+                                SummaryTile("ללא התראה", live.count { it.alertMode == "NONE" }, AppIcons.Edit, filter == NO_ALERT, Modifier.weight(1f)) {
                                     filter = if (filter == NO_ALERT) null else NO_ALERT
                                 }
                             }
