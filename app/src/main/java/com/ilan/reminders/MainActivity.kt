@@ -759,7 +759,7 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
         )
     }
     if (showSettings) SettingsDialog(tick, categories, top = {
-        SettingsGroup("📋 תפריט ראשי", startOpen = true) {
+        SettingsGroup("📋 תפריט ראשי") {
             val doneCount = tasks.count { it.done }
             @Composable fun Item(t: String, enabled: Boolean = true, f: () -> Unit) = TextButton({ showSettings = false; f() }, Modifier.fillMaxWidth(), enabled = enabled) { Text(t, Modifier.fillMaxWidth()) }
             Item("☀️ היום שלי") { TodayView.open = true }
