@@ -1575,6 +1575,12 @@ private val RWEEKDAYS = "SU,MO,TU,WE,TH"
 
 private fun ruleMap(r: String) = r.split(";").filter { it.contains("=") }.associate { it.substringBefore("=") to it.substringAfter("=") }
 
+private fun stripRuleEnd(r: String) = r.split(";").filter { it.isNotBlank() && !it.startsWith("UNTIL=") && !it.startsWith("COUNT=") }.joinToString(";")
+
+private fun untilStr(d: LocalDate, allDay: Boolean): String =
+    if (allDay) d.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
+    else d.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).withZoneSameInstant(java.time.ZoneOffset.UTC).format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'"))
+
 private fun repText(rule: String, start: LocalDate): String {
     if (rule.isBlank()) return "לא חוזר"
     val m = ruleMap(rule)
@@ -1613,23 +1619,53 @@ private fun RepeatDialog(cur: String, start: LocalDate, allDay: Boolean, onClose
         "FREQ=YEARLY" to "כל שנה ב-${start.dayOfMonth} ב${HE_MONTHS[start.monthValue - 1]}",
         "FREQ=WEEKLY;BYDAY=$RWEEKDAYS" to "כל יום חול (א׳–ה׳)"
     )
+    // end of the repetition (UNTIL / COUNT) is chosen right here, under the presets, and kept when a preset is switched
+    val curMap = remember(cur) { ruleMap(cur) }
+    var pick by remember { mutableStateOf(stripRuleEnd(cur)) }
+    var pEnd by remember { mutableStateOf(if (curMap["COUNT"] != null) 2 else if (curMap["UNTIL"] != null) 1 else 0) }
+    var pCount by remember { mutableStateOf(curMap["COUNT"] ?: "10") }
+    var pUntil by remember { mutableStateOf(curMap["UNTIL"]?.takeIf { it.length >= 8 }?.let { runCatching { LocalDate.of(it.substring(0, 4).toInt(), it.substring(4, 6).toInt(), it.substring(6, 8).toInt()) }.getOrNull() } ?: start.plusMonths(3)) }
     if (!custom) AlertDialog(
         onDismissRequest = onClose, title = { Text("חזרה") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 presets.forEach { (r, l) ->
-                    Row(Modifier.fillMaxWidth().clickable { onPick(r) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(cur == r, { onPick(r) }); Spacer(Modifier.width(6.dp)); Text(l, fontSize = 17.sp)
+                    Row(Modifier.fillMaxWidth().clickable { pick = r }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(pick == r, { pick = r }); Spacer(Modifier.width(6.dp)); Text(l, fontSize = 17.sp)
                     }
                 }
-                val isCustom = cur.isNotBlank() && presets.none { it.first == cur }
+                val isCustom = pick.isNotBlank() && presets.none { it.first == pick }
                 Row(Modifier.fillMaxWidth().clickable { custom = true }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(isCustom, { custom = true }); Spacer(Modifier.width(6.dp))
-                    Text(if (isCustom) "מותאם אישית: " + repText(cur, start) else "מותאם אישית…", fontSize = 17.sp)
+                    Text(if (isCustom) "מותאם אישית: " + repText(pick, start) else "מותאם אישית…", fontSize = 17.sp)
+                }
+                if (pick.isNotBlank()) {
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                    Text("סיום החזרות", fontWeight = FontWeight.Bold)
+                    Row(Modifier.fillMaxWidth().clickable { pEnd = 0 }, verticalAlignment = Alignment.CenterVertically) { RadioButton(pEnd == 0, { pEnd = 0 }); Text("אף פעם") }
+                    Row(Modifier.fillMaxWidth().clickable { pEnd = 1 }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(pEnd == 1, { pEnd = 1 }); Text("עד תאריך ")
+                        OutlinedButton({ pEnd = 1; pickDate(pUntil) { pUntil = it } }) { Text("${pUntil.dayOfMonth}/${pUntil.monthValue}/${pUntil.year}") }
+                    }
+                    Row(Modifier.fillMaxWidth().clickable { pEnd = 2 }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(pEnd == 2, { pEnd = 2 }); Text("אחרי ")
+                        OutlinedTextField(pCount, { v -> pCount = v.filter { it.isDigit() }.take(3); pEnd = 2 }, Modifier.width(80.dp), singleLine = true,
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                        Text(" פעמים")
+                    }
                 }
             }
         },
-        confirmButton = {}, dismissButton = { TextButton(onClose) { Text("ביטול") } }
+        confirmButton = {
+            TextButton({
+                onPick(if (pick.isBlank()) "" else when (pEnd) {
+                    1 -> pick + ";UNTIL=" + untilStr(pUntil, allDay)
+                    2 -> pick + ";COUNT=${(pCount.toIntOrNull() ?: 1).coerceAtLeast(1)}"
+                    else -> pick
+                })
+            }) { Text("אישור") }
+        },
+        dismissButton = { TextButton(onClose) { Text("ביטול") } }
     ) else {
         val m = remember { ruleMap(cur) }
         var every by remember { mutableStateOf((m["INTERVAL"] ?: "1")) }
