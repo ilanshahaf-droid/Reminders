@@ -263,7 +263,10 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
         }
         // events the phone's own calendar sync has not delivered yet: read straight from Google. The last fetch is shown at once, then refreshed
         val base = events
-        fun merged(extra: List<Ev>) = (base + extra).distinctBy { Triple(it.title.removePrefix("⏰ ").trim(), it.begin, it.allDay) }.sortedBy { it.begin }
+        // a series whose end was just set on the phone: Google's copy of later occurrences is stale until its sync catches up
+        val ended = withContext(Dispatchers.IO) { CalRepo.endedSeries(ctx) }
+        fun staleG(e: Ev) = e.repeat && ended.any { (t, last) -> t == e.title.trim() && e.begin > last }
+        fun merged(extra: List<Ev>) = (base + extra.filterNot { staleG(it) }).distinctBy { Triple(it.title.removePrefix("⏰ ").trim(), it.begin, it.allDay) }.sortedBy { it.begin }
         val names = cals.filter { it.id in visible }.map { it.name }.toSet()
         val old = withContext(Dispatchers.IO) { GoogleCal.cachedFor(ctx, from, to) }
         if (old.isNotEmpty()) events = withContext(Dispatchers.Default) { merged(old) }

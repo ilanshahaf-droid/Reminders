@@ -207,6 +207,42 @@ object CalRepo {
     /** creates (existing == null) or updates an event; [instanceBegin] is the start of the occurrence the user opened. Returns the event id or -1. */
     var lastError = ""
 
+
+    /** recurring series in the phone's calendar that have an end (UNTIL / COUNT): title -> millis of the last occurrence start.
+     *  Used to hide stale Google-API copies of occurrences after that end, until Google's own sync has caught up. */
+    fun endedSeries(c: Context): List<Pair<String, Long>> = runCatching {
+        if (ContextCompat.checkSelfPermission(c, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return@runCatching emptyList()
+        val out = ArrayList<Pair<String, Long>>()
+        c.contentResolver.query(
+            CalendarContract.Events.CONTENT_URI,
+            arrayOf(CalendarContract.Events._ID, CalendarContract.Events.TITLE, CalendarContract.Events.RRULE, CalendarContract.Events.ALL_DAY),
+            "${CalendarContract.Events.DELETED}=0 AND ${CalendarContract.Events.RRULE} IS NOT NULL AND (${CalendarContract.Events.RRULE} LIKE '%UNTIL=%' OR ${CalendarContract.Events.RRULE} LIKE '%COUNT=%')",
+            null, null
+        )?.use { cur ->
+            while (cur.moveToNext()) {
+                val id = cur.getLong(0); val title = cur.getString(1).orEmpty().trim(); val rule = cur.getString(2).orEmpty()
+                val m = rule.split(";").filter { it.contains("=") }.associate { it.substringBefore("=") to it.substringAfter("=") }
+                val u = m["UNTIL"]
+                var last: Long? = null
+                if (u != null && u.length >= 8) {
+                    last = runCatching {
+                        if (u.length > 8) java.time.LocalDateTime.parse(u.removeSuffix("Z"), java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")).toInstant(ZoneOffset.UTC).toEpochMilli()
+                        else LocalDate.of(u.substring(0, 4).toInt(), u.substring(4, 6).toInt(), u.substring(6, 8).toInt()).plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli() - 1
+                    }.getOrNull()
+                } else if (m["COUNT"] != null) {
+                    // last instance of this series that the provider itself generates
+                    val b = Instant.now().minusSeconds(3L * 365 * 86400).toEpochMilli(); val e = Instant.now().plusSeconds(10L * 365 * 86400).toEpochMilli()
+                    val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().let { ContentUris.appendId(it, b); ContentUris.appendId(it, e); it.build() }
+                    c.contentResolver.query(uri, arrayOf(CalendarContract.Instances.BEGIN), "${CalendarContract.Instances.EVENT_ID}=?", arrayOf(id.toString()), null)?.use { ic ->
+                        var mx = 0L; while (ic.moveToNext()) mx = maxOf(mx, ic.getLong(0)); if (mx > 0) last = mx + 3600_000L
+                    }
+                }
+                last?.let { if (title.isNotEmpty()) out.add(title to it) }
+            }
+        }
+        out
+    }.getOrDefault(emptyList())
+
     private fun stripRule(rule: String, until: Boolean): String =
         rule.split(";").filter { it.isNotBlank() && !it.startsWith("COUNT=") && !(until && it.startsWith("UNTIL=")) }.joinToString(";")
 
@@ -310,6 +346,12 @@ object CalRepo {
             c.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, r)
         }
         runCatching { saveGuests(c, id, if (sc == 0) existing else null, s.guests) }
+        // push the change to Google soon instead of waiting for the next periodic sync
+        runCatching {
+            val acc = calendars(c).firstOrNull { it.id == s.calId }?.account.orEmpty()
+            if (acc.contains("@")) android.content.ContentResolver.requestSync(android.accounts.Account(acc, "com.google"), "com.android.calendar",
+                android.os.Bundle().apply { putBoolean(android.content.ContentResolver.SYNC_EXTRAS_MANUAL, true); putBoolean(android.content.ContentResolver.SYNC_EXTRAS_EXPEDITED, true) })
+        }
         id
     }.onFailure { lastError = it.message ?: it.toString() }.getOrDefault(-1L)
 
