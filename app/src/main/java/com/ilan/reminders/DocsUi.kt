@@ -23,10 +23,12 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
@@ -89,8 +91,8 @@ object Docs {
         prefs(c).edit().putString("src", j.toString()).apply()
     }
     fun sectionOf(c: Context, f: File): String {
-        if (isFav(c, f)) return "⭐ מועדפים"
-        if (openedAt(c, f) > 0) return "🕘 נפתחו לאחרונה"
+        if (isFav(c, f)) return "מועדפים"
+        if (openedAt(c, f) > 0) return "נפתחו לאחרונה"
         val days = (System.currentTimeMillis() - f.lastModified()) / 86_400_000L
         val sameDay = java.time.LocalDate.now() == java.time.Instant.ofEpochMilli(f.lastModified()).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
         return if (sameDay) "היום" else if (days <= 1) "אתמול" else if (days <= 7) "השבוע" else if (days <= 31) "החודש" else "קודם"
@@ -520,7 +522,6 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
     var saveAsFor by remember { mutableStateOf<File?>(null) }
     var pendingLabel by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
-    var searching by remember { mutableStateOf(false) }
     var typeFilter by remember { mutableStateOf("all") }
     var newDlg by remember { mutableStateOf(false) }
     var openDlg by remember { mutableStateOf(false) }
@@ -633,23 +634,31 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (searching) {
-                        OutlinedTextField(
-                            query, { query = it }, singleLine = true, placeholder = { Text("חיפוש מסמך") },
-                            modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                            trailingIcon = { IconButton({ query = ""; searching = false }) { Icon(Icons.Default.Close, "סגור") } }
-                        )
-                    } else {
-                        TypeChip("הכול", typeFilter == "all", Color(0xFF3F4A6B)) { typeFilter = "all" }
-                        TypeChip("Word", typeFilter == "docx", Color(0xFF1E5BB8)) { typeFilter = "docx" }
-                        TypeChip("Excel", typeFilter == "xlsx", Color(0xFF1E8E3E)) { typeFilter = "xlsx" }
-                        TypeChip("PPT", typeFilter == "pptx", Color(0xFFD32F2F)) { typeFilter = "pptx" }
-                        TypeChip("סריקות", typeFilter == "scan", Color(0xFF00838F)) { typeFilter = "scan" }
-                        TypeChip("PDF", typeFilter == "pdf", Color(0xFF6A1B9A)) { typeFilter = "pdf" }
-                        Spacer(Modifier.weight(1f))
-                        IconButton({ searching = true }, Modifier.size(40.dp)) { Icon(Icons.Default.Search, "חיפוש") }
-                    }
+                // same search shape as the other screens: a full-width pill with a search icon
+                OutlinedTextField(
+                    query, { query = it }, singleLine = true, placeholder = { Text("חיפוש מסמך") },
+                    shape = RoundedCornerShape(28.dp),
+                    leadingIcon = { Icon(Icons.Default.Search, "חיפוש", tint = cs.onSurfaceVariant) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        { IconButton({ query = "" }) { Icon(Icons.Default.Close, "נקה חיפוש") } }
+                    } else null,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = cs.surface, unfocusedContainerColor = cs.surface,
+                        focusedBorderColor = cs.primary, unfocusedBorderColor = cs.outlineVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TypeChip("הכול", typeFilter == "all", Color(0xFF3F4A6B)) { typeFilter = "all" }
+                    TypeChip("Word", typeFilter == "docx", Color(0xFF1E5BB8)) { typeFilter = "docx" }
+                    TypeChip("Excel", typeFilter == "xlsx", Color(0xFF1E8E3E)) { typeFilter = "xlsx" }
+                    TypeChip("PPT", typeFilter == "pptx", Color(0xFFD32F2F)) { typeFilter = "pptx" }
+                    TypeChip("סריקות", typeFilter == "scan", Color(0xFF00838F)) { typeFilter = "scan" }
+                    TypeChip("PDF", typeFilter == "pdf", Color(0xFF6A1B9A)) { typeFilter = "pdf" }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${shown.size} מסמכים", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -667,12 +676,27 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                 }
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 150.dp)) {
                     if (files.isEmpty()) item {
-                        Text(
-                            "לחץ על \"מסמך Word חדש\" כדי ליצור מסמך, או על \"ייבוא קובץ\" כדי להוסיף קובץ Word או PDF מהטלפון.",
-                            Modifier.padding(vertical = 24.dp), color = cs.onSurfaceVariant
-                        )
+                        Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                "אין מסמכים עדיין. אפשר ליצור מסמך חדש, או לפתוח קובץ Word, Excel או PDF מהטלפון או מהענן.",
+                                color = cs.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button({ newDlg = true }) {
+                                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("מסמך חדש")
+                                }
+                                OutlinedButton({ openDlg = true }) { Text("פתיחת קובץ") }
+                            }
+                        }
                     }
-                    if (files.isNotEmpty() && shown.isEmpty()) item { Text("לא נמצאו מסמכים", Modifier.padding(vertical = 24.dp), color = cs.onSurfaceVariant) }
+                    if (files.isNotEmpty() && shown.isEmpty()) item {
+                        Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("לא נמצאו מסמכים לחיפוש או לסינון הנוכחי", color = cs.onSurfaceVariant)
+                            OutlinedButton({ query = ""; typeFilter = "all" }) { Text("נקה חיפוש וסינון") }
+                        }
+                    }
                     shown.forEachIndexed { idx, f ->
                       val sec = Docs.sectionOf(ctx, f)
                       if (sortBy == "recent" && (idx == 0 || sec != Docs.sectionOf(ctx, shown[idx - 1]))) item(key = "h_$sec") {
@@ -692,10 +716,10 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                                     DocTypeIcon(Docs.ext(f), 40.dp)
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Row(verticalAlignment = Alignment.Top) {
                                             if (Docs.isFav(ctx, f)) { Icon(AppIcons.Star, "מועדף", Modifier.size(16.dp), tint = cs.primary); Spacer(Modifier.width(4.dp)) }
                                             if (Docs.isLinked(ctx, f)) { Icon(AppIcons.Cloud, "מקושר לענן", Modifier.size(16.dp), tint = cs.primary); Spacer(Modifier.width(4.dp)) }
-                                            Text(f.shownName, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(f.shownName, Modifier.weight(1f), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                         // fixed template: line 1 = type · source · date, line 2 = size; every part is isolated so numbers and units never flip
                                         fun iso(x: String) = "\u2068" + x + "\u2069"
@@ -752,7 +776,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                 Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Surface(onClick = { newDlg = true }, shape = RoundedCornerShape(26.dp), color = cs.primary, modifier = Modifier.height(46.dp)) {
                         Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("＋", color = cs.onPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Add, null, tint = cs.onPrimary, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("חדש", color = cs.onPrimary, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
@@ -2122,7 +2146,7 @@ fun PdfOrganizerScreen(file: File, dark: Boolean, onClose: () -> Unit) {
 private fun TypeChip(label: String, on: Boolean, col: Color, onClick: () -> Unit) {
     val sh = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     Text(label, Modifier.clip(sh).background(if (on) col else col.copy(alpha = 0.08f))
-        .border(1.5.dp, col, sh).clickable(onClick = onClick).padding(horizontal = 7.dp, vertical = 6.dp),
+        .border(1.5.dp, col, sh).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         color = if (on) Color.White else col, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
 }
 

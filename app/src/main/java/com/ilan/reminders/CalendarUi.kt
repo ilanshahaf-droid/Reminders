@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -107,13 +108,18 @@ fun CalendarScreen(onTask: (Task) -> Unit) {
     }
     val today = LocalDate.now()
 
-    Column(Modifier.fillMaxSize().background(appBackground()).statusBarsPadding().padding(horizontal = 12.dp)) {
-        Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(appBackground()).statusBarsPadding().padding(horizontal = 16.dp)) {
+        // same language as the other screens: big screen title, month/year under it, light background
+        Row(Modifier.padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("יומן", style = MaterialTheme.typography.headlineLarge)
+                Text(
+                    if (weekMode) "שבוע של ${weekStart(selected).dayOfMonth}/${weekStart(selected).monthValue} · ${HE_MONTHS[selected.monthValue - 1]} ${selected.year}"
+                    else "${HE_MONTHS[month.monthValue - 1]} ${month.year}",
+                    style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant
+                )
+            }
             TextButton({ if (weekMode) selected = selected.minusWeeks(1).also { month = YearMonth.from(it) } else { month = month.minusMonths(1); selected = month.atDay(1) } }) { Text("▶", fontSize = 20.sp) }
-            Text(
-                if (weekMode) "שבוע של ${weekStart(selected).dayOfMonth}/${weekStart(selected).monthValue}" else "${HE_MONTHS[month.monthValue - 1]} ${month.year}",
-                Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleLarge
-            )
             TextButton({ if (weekMode) selected = selected.plusWeeks(1).also { month = YearMonth.from(it) } else { month = month.plusMonths(1); selected = month.atDay(1) } }) { Text("◀", fontSize = 20.sp) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -143,20 +149,22 @@ fun CalendarScreen(onTask: (Task) -> Unit) {
                         val es = if (inMonth || true) entriesOn(d) else emptyList()
                         val sel = d == selected
                         Box(
-                            Modifier.weight(1f).height(52.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (sel) cs.primary else if (d == today) cs.primary.copy(alpha = 0.14f) else Color.Transparent)
+                            Modifier.weight(1f).height(56.dp).padding(2.dp).clip(RoundedCornerShape(12.dp))
+                                // today: subtle tint + outline; selected: soft container, not full primary
+                                .background(if (sel) cs.primaryContainer else if (d == today) cs.primary.copy(alpha = 0.10f) else Color.Transparent)
+                                .then(if (d == today) Modifier.border(1.5.dp, cs.primary, RoundedCornerShape(12.dp)) else Modifier)
                                 .clickable { selected = d },
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    d.dayOfMonth.toString(), fontSize = 15.sp,
-                                    fontWeight = if (d == today) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (sel) cs.onPrimary else if (inMonth) cs.onSurface else cs.onSurface.copy(alpha = 0.35f)
+                                    d.dayOfMonth.toString(), fontSize = 16.sp,
+                                    fontWeight = if (d == today || sel) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (sel) cs.onPrimaryContainer else if (inMonth) cs.onSurface else cs.onSurface.copy(alpha = 0.35f)
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.height(8.dp)) {
-                                    if (es.any { it.task != null }) Box(Modifier.size(6.dp).clip(CircleShape).background(if (sel) cs.onPrimary else cs.primary))
-                                    if (es.any { it.task == null }) Box(Modifier.size(6.dp).clip(CircleShape).background(if (sel) cs.onPrimary else Color(0xFF00897B)))
+                                    if (es.any { it.task != null }) Box(Modifier.size(6.dp).clip(CircleShape).background(if (sel) cs.onPrimaryContainer else cs.primary))
+                                    if (es.any { it.task == null }) Box(Modifier.size(6.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.6f)))
                                 }
                             }
                         }
@@ -165,33 +173,49 @@ fun CalendarScreen(onTask: (Task) -> Unit) {
             }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(CircleShape).background(cs.primary)); Spacer(Modifier.width(4.dp)); Text("תזכורות", style = MaterialTheme.typography.labelSmall) }
-                Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF00897B))); Spacer(Modifier.width(4.dp)); Text("אירועי יומן", style = MaterialTheme.typography.labelSmall) }
+                Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(8.dp).clip(CircleShape).background(cs.onSurfaceVariant.copy(alpha = 0.6f))); Spacer(Modifier.width(4.dp)); Text("אירועי יומן", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant) }
             }
         }
         val days = if (weekMode) (0..6).map { weekStart(selected).plusDays(it.toLong()) } else listOf(selected)
-        LazyColumn(contentPadding = PaddingValues(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(contentPadding = PaddingValues(top = 10.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             days.forEach { d ->
                 val es = entriesOn(d)
                 item(key = "h$d") {
                     Text(
                         "יום ${HE_DAYS[sundayIndex(d)]} · ${d.dayOfMonth}/${d.monthValue}" + if (d == today) " · היום" else "",
-                        style = MaterialTheme.typography.titleSmall, color = cs.primary, modifier = Modifier.padding(top = 6.dp)
+                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
+                        color = if (d == today) cs.primary else cs.onSurface, modifier = Modifier.padding(top = 6.dp)
                     )
                 }
                 if (es.isEmpty()) item(key = "e$d") { Text("אין פריטים", color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
                 items(es, key = { "$d${it.title}${it.time}${it.task?.id}" }) { e ->
+                    // all-day calendar entries (incl. holidays) are weakened so real events stand out
+                    val allDay = e.task == null && e.time == null
                     Surface(
-                        shape = RoundedCornerShape(14.dp), color = cs.surface, shadowElevation = 1.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (allDay) cs.surfaceVariant.copy(alpha = 0.45f) else cs.surface,
+                        shadowElevation = if (allDay) 0.dp else 1.dp,
                         modifier = Modifier.fillMaxWidth().let { m -> if (e.task != null) m.clickable { CalendarView.open = false; onTask(e.task) } else m }
                     ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(if (e.task != null) cs.primary else Color(0xFF00897B)))
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = if (allDay) 8.dp else 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(10.dp).clip(CircleShape).background(if (e.task != null) cs.primary else cs.onSurfaceVariant.copy(alpha = if (allDay) 0.4f else 0.6f)))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-                                if (e.sub.isNotBlank()) Text(e.sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
+                                Text(
+                                    e.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontSize = if (allDay) 15.sp else 17.sp,
+                                    fontWeight = if (allDay) FontWeight.Normal else FontWeight.Medium,
+                                    color = if (allDay) cs.onSurfaceVariant else cs.onSurface
+                                )
+                                if (e.sub.isNotBlank()) Text(e.sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text(e.time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "כל היום", color = cs.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                e.time?.format(DateTimeFormatter.ofPattern("HH:mm")) ?: "כל היום",
+                                color = cs.onSurfaceVariant.copy(alpha = if (allDay) 0.7f else 1f),
+                                style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false
+                            )
                         }
                     }
                 }

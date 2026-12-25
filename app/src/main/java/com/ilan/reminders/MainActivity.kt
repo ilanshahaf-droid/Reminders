@@ -34,12 +34,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -54,7 +62,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -513,9 +528,13 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
             val hasGeneral = tasks.any { it.alertMode == "NONE" && it.listName.isBlank() }
             val lf = listFilter?.takeIf { if (it.isEmpty()) hasGeneral else it in lists }   // selected sub-list (null = all)
             val catById = categories.associateBy { it.id }
+            val openNewTask = {
+                editor = newTask(ctx, filter == NO_ALERT)
+                    .copy(important = filter == IMPORTANT, listName = if (filter == NO_ALERT) (lf ?: "") else "")
+            }
             Scaffold(containerColor = Color.Transparent) { pad ->
                 Box(Modifier.padding(pad).fillMaxSize()) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 160.dp)) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 120.dp)) {
                         if (selected.isEmpty()) item(key = "tabs") { TabSwitch("tasks", onReminders = {}, onNotes = onOpenNotes, onDocs = onOpenDocs, onDiary = onOpenDiary) }
                         if (selected.isNotEmpty()) item {
                             SelectionBar(
@@ -541,11 +560,29 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                         else if (n == 0) "אין תזכורות פעילות" else "$n תזכורות פעילות",
                                         style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant
                                     )
-                                    if (Sync.configured(ctx)) Text(
-                                        syncStatus, style = MaterialTheme.typography.bodySmall,
-                                        color = if (syncStatus.startsWith("❌")) cs.error else cs.onSurfaceVariant,
-                                        modifier = Modifier.clickable { if (syncStatus.contains("6MB")) bigAsk = true else showSync = true }
-                                    )
+                                    if (Sync.configured(ctx)) {
+                                        val syncError = syncStatus.startsWith("❌")
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                                .clickable { if (syncStatus.contains("6MB")) bigAsk = true else showSync = true }
+                                                .padding(vertical = 3.dp)
+                                                .semantics(mergeDescendants = true) {
+                                                    contentDescription = "מצב סנכרון: " + syncStatus.trimStart { !it.isLetterOrDigit() }
+                                                }
+                                        ) {
+                                            Icon(
+                                                if (syncError) Icons.Default.Warning else Icons.Default.CheckCircle, null,
+                                                Modifier.size(16.dp), tint = if (syncError) cs.error else cs.primary
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                syncStatus.trimStart { !it.isLetterOrDigit() },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (syncError) cs.error else cs.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                                 Surface(shape = RoundedCornerShape(28.dp), color = cs.surface, shadowElevation = 2.dp) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -555,7 +592,8 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                         Box {
                                             IconButton({ showSettings = true }, Modifier.size(48.dp)) {
                                                 Icon(
-                                                    if (healthy) Icons.Default.MoreVert else Icons.Default.Warning, "הגדרות",
+                                                    if (healthy) AppIcons.Settings else Icons.Default.Warning,
+                                                    if (healthy) "הגדרות" else "הגדרות — יש בעיה בהרשאות ההתראות",
                                                     tint = if (healthy) cs.onSurface else cs.error
                                                 )
                                             }
@@ -566,8 +604,12 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                         }
                         if (searching) item {
                             OutlinedTextField(
-                                query, { query = it }, placeholder = { Text("חיפוש") }, singleLine = true,
+                                query, { query = it }, placeholder = { Text("חיפוש תזכורות") }, singleLine = true,
                                 shape = RoundedCornerShape(24.dp),
+                                leadingIcon = { Icon(Icons.Default.Search, null) },
+                                trailingIcon = {
+                                    if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Default.Close, "נקה חיפוש") }
+                                },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                         }
@@ -580,23 +622,19 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                                 SummaryTile("היום", live.count { it.alertMode != "NONE" && bucket(it, now) <= 1 }, AppIcons.DateRange, filter == TODAY, Modifier.weight(1f)) {
                                     filter = if (filter == TODAY) null else TODAY
                                 }
-                                SummaryTile("חוזרות", live.count { it.isRecurring }, AppIcons.Repeat, filter == RECURRING, Modifier.weight(1f)) {
+                                SummaryTile("חוזרות", live.count { it.isRecurring }, AppIcons.Repeat, filter == RECURRING, Modifier.weight(1.15f)) {
                                     filter = if (filter == RECURRING) null else RECURRING
                                 }
-                                SummaryTile("חשוב", live.count { it.important }, AppIcons.Star, filter == IMPORTANT, Modifier.weight(1f)) {
+                                SummaryTile("חשוב", live.count { it.important }, AppIcons.Star, filter == IMPORTANT, Modifier.weight(0.95f)) {
                                     filter = if (filter == IMPORTANT) null else IMPORTANT
                                 }
-                                SummaryTile("ללא התראה", live.count { it.alertMode == "NONE" }, AppIcons.Edit, filter == NO_ALERT, Modifier.weight(1f)) {
+                                SummaryTile("ללא התראה", live.count { it.alertMode == "NONE" }, AppIcons.List, filter == NO_ALERT, Modifier.weight(1.55f)) {
                                     filter = if (filter == NO_ALERT) null else NO_ALERT
                                 }
                             }
                         }
                         item {
-                            LazyRow(
-                                Modifier.padding(vertical = 10.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                            FilterRow {
                                 item { FilterChip(filter == null, { filter = null }, label = { Text("הכל") }) }
                                 items(categories, key = { it.id }) { c ->
                                     FilterChip(filter == c.id, { filter = c.id }, label = { Text(c.name) }, leadingIcon = { Dot(c.color) })
@@ -604,20 +642,68 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                             }
                         }
                         if (filter == NO_ALERT) item {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                            FilterRow {
                                 item { FilterChip(lf == null, { listFilter = null }, label = { Text("כל הרשימות") }) }
                                 if (hasGeneral && lists.isNotEmpty()) item { FilterChip(lf == "", { listFilter = "" }, label = { Text("כללי") }) }
                                 items(lists, key = { "ln$it" }) { n -> FilterChip(lf == n, { listFilter = n }, label = { Text(n) }) }
-                                item { AssistChip({ showNewList = true }, label = { Text("＋ רשימה חדשה") }) }
+                                item {
+                                    AssistChip(
+                                        { showNewList = true }, label = { Text("רשימה חדשה") },
+                                        leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) }
+                                    )
+                                }
                             }
                         }
-                        if (shown.isEmpty()) {
+                        val listEmpty = filter == NO_ALERT && lf != null && shown.none { it.listName.trim() == lf }
+                        if (shown.isEmpty() || listEmpty) {
                             item {
-                                Box(Modifier.fillParentMaxWidth().padding(top = 80.dp), Alignment.Center) {
-                                    Text("אין תזכורות כאן", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant)
+                                Column(
+                                    Modifier.fillParentMaxWidth().padding(horizontal = 32.dp).padding(top = 64.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        when (filter) {
+                                            TODAY -> AppIcons.DateRange
+                                            RECURRING -> AppIcons.Repeat
+                                            IMPORTANT -> AppIcons.Star
+                                            NO_ALERT -> AppIcons.List
+                                            else -> Icons.Default.CheckCircle
+                                        },
+                                        null, Modifier.size(48.dp), tint = cs.onSurfaceVariant.copy(alpha = 0.6f)
+                                    )
+                                    Text(
+                                        when {
+                                            q.isNotEmpty() -> "לא נמצאו תוצאות"
+                                            filter == TODAY -> "אין תזכורות להיום"
+                                            filter == RECURRING -> "אין תזכורות חוזרות"
+                                            filter == IMPORTANT -> "אין תזכורות חשובות"
+                                            filter == OVERDUE -> "אין תזכורות באיחור"
+                                            filter == NO_ALERT -> "הרשימה ריקה"
+                                            else -> "אין תזכורות כאן"
+                                        },
+                                        style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        if (q.isNotEmpty()) "נסה מילת חיפוש אחרת, או נקה את החיפוש"
+                                        else "אפשר להוסיף תזכורת חדשה בלחיצה אחת",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = cs.onSurfaceVariant, textAlign = TextAlign.Center
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    if (q.isNotEmpty()) {
+                                        OutlinedButton({ query = ""; searching = false }) {
+                                            Icon(Icons.Default.Close, null, Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("נקה חיפוש")
+                                        }
+                                    } else {
+                                        Button(openNewTask) {
+                                            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(if (filter == NO_ALERT) "הוסף פריט" else "הוסף תזכורת")
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -682,19 +768,39 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
                         }
                     }
 
-                    Surface(
-                        onClick = { editor = newTask(ctx, filter == NO_ALERT).copy(important = filter == IMPORTANT, listName = if (filter == NO_ALERT) (lf ?: "") else "") },
-                        shape = RoundedCornerShape(32.dp), color = cs.surface, shadowElevation = 10.dp,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                            .padding(horizontal = 28.dp, vertical = 16.dp).fillMaxWidth().height(64.dp)
+                    Row(
+                        Modifier.align(Alignment.BottomCenter)
+                            .padding(horizontal = 20.dp, vertical = 16.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("הוסף תזכורת", style = MaterialTheme.typography.titleMedium, color = cs.onSurfaceVariant)
-                            Spacer(Modifier.weight(1f))
-                            Icon(
-                                AppIcons.Mic, "הקלטה קולית", tint = cs.primary,
-                                modifier = Modifier.size(48.dp).clip(CircleShape).clickable { startVoice() }.padding(10.dp)
-                            )
+                        // primary action: open the form; voice input is the separate round button beside it
+                        Surface(
+                            onClick = openNewTask,
+                            shape = RoundedCornerShape(32.dp), color = cs.primary, shadowElevation = 10.dp,
+                            modifier = Modifier.weight(1f).height(60.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Default.Add, null, tint = cs.onPrimary)
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (filter == NO_ALERT) "הוסף פריט לרשימה" else "הוסף תזכורת",
+                                    style = MaterialTheme.typography.titleMedium, color = cs.onPrimary
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = { startVoice() },
+                            shape = CircleShape, color = cs.surface, shadowElevation = 10.dp,
+                            modifier = Modifier.size(60.dp)
+                                .semantics(mergeDescendants = true) { contentDescription = "הוספה קולית" }
+                        ) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(AppIcons.Mic, null, Modifier.size(28.dp), tint = cs.primary)
+                            }
                         }
                     }
                 }
@@ -761,18 +867,26 @@ fun Root(onOpenNotes: () -> Unit = {}, onOpenDocs: () -> Unit = {}, onOpenDiary:
     if (showSettings) SettingsDialog(tick, categories, top = {
         SettingsGroup("📋 תפריט ראשי") {
             val doneCount = tasks.count { it.done }
-            @Composable fun Item(t: String, enabled: Boolean = true, f: () -> Unit) = TextButton({ showSettings = false; f() }, Modifier.fillMaxWidth(), enabled = enabled) { Text(t, Modifier.fillMaxWidth()) }
-            Item("☀️ היום שלי") { TodayView.open = true }
-            Item("📆 לוח שנה (תזכורות + יומן)") { CalendarView.open = true }
-            Item((if (showDone) "הסתר" else "הצג") + " משימות שהושלמו ($doneCount)") {
+            @Composable fun Item(t: String, enabled: Boolean = true, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, f: () -> Unit) =
+                TextButton({ showSettings = false; f() }, Modifier.fillMaxWidth(), enabled = enabled) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        if (icon != null) Icon(icon, null, Modifier.size(22.dp))
+                        else Spacer(Modifier.width(22.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text(t)
+                    }
+                }
+            Item("היום שלי", icon = AppIcons.Home) { TodayView.open = true }
+            Item("לוח שנה (תזכורות + יומן)", icon = AppIcons.DateRange) { CalendarView.open = true }
+            Item((if (showDone) "הסתר" else "הצג") + " משימות שהושלמו ($doneCount)", icon = Icons.Default.Check) {
                 showDone = !showDone
                 ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean("showDone", showDone).apply()
             }
-            Item("נקה משימות שהושלמו", doneCount > 0) { showClearDone = true }
-            Item("סל מיחזור (${trash.size})") { showTrash = true }
-            Item("קטגוריות") { showCats = true }
-            Item("סנכרן עכשיו") { scope.launch { Toast.makeText(ctx, Sync.syncNow(ctx), Toast.LENGTH_LONG).show() } }
-            Item("סנכרון לענן") { showSync = true }
+            Item("נקה משימות שהושלמו", doneCount > 0, Icons.Default.Delete) { showClearDone = true }
+            Item("סל מיחזור (${trash.size})", icon = AppIcons.Refresh) { showTrash = true }
+            Item("קטגוריות", icon = AppIcons.List) { showCats = true }
+            Item("סנכרן עכשיו", icon = AppIcons.Refresh) { scope.launch { Toast.makeText(ctx, Sync.syncNow(ctx), Toast.LENGTH_LONG).show() } }
+            Item("סנכרון לענן", icon = AppIcons.Settings) { showSync = true }
         }
     }) { showSettings = false }
     if (showTrash) TrashDialog(
@@ -888,9 +1002,9 @@ private fun SelectionBar(count: Int, onClose: () -> Unit, onSchedule: () -> Unit
                 Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (onMove != null) AssistChip(onMove, label = { Text("העבר לרשימה") })
-                AssistChip(onCategory, label = { Text("קטגוריה") })
-                AssistChip(onSchedule, label = { Text("ימים ושעות") })
+                if (onMove != null) AssistChip(onMove, label = { Text("העבר לרשימה") }, leadingIcon = { Icon(AppIcons.List, null, Modifier.size(18.dp)) })
+                AssistChip(onCategory, label = { Text("קטגוריה") }, leadingIcon = { Icon(AppIcons.List, null, Modifier.size(18.dp)) })
+                AssistChip(onSchedule, label = { Text("ימים ושעות") }, leadingIcon = { Icon(AppIcons.DateRange, null, Modifier.size(18.dp)) })
             }
         }
     }
@@ -918,21 +1032,32 @@ private fun TaskCard(
                     Modifier.size(36.dp).clip(CircleShape)
                         .background(if (t.done) cs.primary else Color.Transparent)
                         .border(2.dp, if (t.done) cs.primary else cs.outline, CircleShape)
-                        .clickable(onClick = onToggle),
+                        .clickable(onClick = onToggle)
+                        .semantics { contentDescription = if (t.done) "בטל סימון כהושלם: ${t.title}" else "סמן כהושלם: ${t.title}" },
                     contentAlignment = Alignment.Center
                 ) { if (t.done) Icon(Icons.Default.Check, null, tint = cs.onPrimary, modifier = Modifier.size(22.dp)) }
             } else {
-                Box(Modifier.size(36.dp).clip(CircleShape).border(2.dp, cs.outline, CircleShape), contentAlignment = Alignment.Center) {
-                    Text("↻", color = cs.primary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape).border(2.dp, cs.outline, CircleShape)
+                        .semantics { contentDescription = "תזכורת חוזרת" },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(AppIcons.Repeat, null, Modifier.size(20.dp), tint = cs.primary)
                 }
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    (if (t.important) "⭐ " else "") + t.title, style = MaterialTheme.typography.titleLarge,
-                    textDecoration = if (t.done) TextDecoration.LineThrough else null,
-                    color = if (t.done) cs.onSurfaceVariant else cs.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (t.important) {
+                        Icon(AppIcons.Star, "חשוב", Modifier.size(20.dp), tint = Color(0xFFF59E0B))
+                        Spacer(Modifier.width(4.dp))
+                    }
+                    Text(
+                        t.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f),
+                        textDecoration = if (t.done) TextDecoration.LineThrough else null,
+                        color = if (t.done) cs.onSurfaceVariant else cs.onSurface
+                    )
+                }
                 if (t.alertMode != "NONE") Text(
                     (if (t.repeat != "NONE" && !(t.repeat == "LIST" && t.fired)) "הבא: " else "") + whenText(t.triggerAt),
                     style = MaterialTheme.typography.bodyLarge,
@@ -944,13 +1069,31 @@ private fun TaskCard(
                         style = MaterialTheme.typography.bodyMedium, color = cs.tertiary, fontWeight = FontWeight.Bold)
                 }
                 if (t.repeat != "NONE" && t.alertMode != "NONE") {
-                    // just a marker; tap it to see every repeat
+                    // the circled repeat icon is the single "recurring" marker; this line only adds the schedule
                     var recOpen by remember { mutableStateOf(false) }
-                    Text(
-                        if (recOpen) "↻ חוזרת ▴\n" + recurrenceText(t) else "↻ חוזרת ▾",
-                        style = MaterialTheme.typography.bodyMedium, color = cs.primary,
-                        modifier = Modifier.clickable { recOpen = !recOpen }.padding(vertical = 2.dp)
-                    )
+                    val rec = recurrenceText(t)
+                    if (rec.isNotBlank()) {
+                        val multi = rec.contains('\n')
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = multi) { recOpen = !recOpen }
+                                .padding(vertical = 4.dp)
+                                .semantics {
+                                    if (multi) stateDescription = if (recOpen) "פירוט החזרה פתוח" else "פירוט החזרה סגור"
+                                }
+                        ) {
+                            Text(
+                                if (recOpen || !multi) rec else rec.substringBefore('\n'),
+                                style = MaterialTheme.typography.bodyMedium, color = cs.primary
+                            )
+                            if (multi) Icon(
+                                if (recOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                if (recOpen) "סגור את פירוט החזרה" else "הצג את כל החזרות",
+                                Modifier.size(20.dp), tint = cs.primary
+                            )
+                        }
+                    }
                 }
                 if (t.notes.isNotBlank()) {
                     Text(
@@ -1016,6 +1159,7 @@ private fun StatusCell(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 @Composable
 fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable ColumnScope.() -> Unit = {}, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    val cs = MaterialTheme.colorScheme
     val notifOk = remember(tick) { NotificationManagerCompat.from(ctx).areNotificationsEnabled() }
     val battOk = remember(tick) { batteryOk(ctx) }
     val fsOk = remember(tick) { fullScreenOk(ctx) }
@@ -1156,19 +1300,43 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
                     }
                     Text("הצליל חל על תזכורות ללא צליל משלהן; הרטט חל על תזכורות חדשות.", style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
-                    Text((if (notifOk) "✅" else "❌") + " התראות מופעלות")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (notifOk) Icons.Default.CheckCircle else Icons.Default.Warning, null,
+                            Modifier.size(20.dp),
+                            tint = if (notifOk) cs.primary else cs.error
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("התראות מופעלות")
+                    }
                     if (!notifOk) Button(onClick = {
                         ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
                     }) { Text("פתח הגדרות התראות") }
 
-                    Text((if (fsOk) "✅" else "❌") + " התראה במסך מלא (מעל מסך הנעילה)")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (fsOk) Icons.Default.CheckCircle else Icons.Default.Warning, null,
+                            Modifier.size(20.dp),
+                            tint = if (fsOk) cs.primary else cs.error
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("התראה במסך מלא (מעל מסך הנעילה)")
+                    }
                     if (!fsOk) Button(onClick = {
                         ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
                             .setData(Uri.parse("package:${ctx.packageName}")))
                     }) { Text("אפשר התראה במסך מלא") }
 
-                    Text((if (battOk) "✅" else "❌") + " סוללה: ללא הגבלה")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            if (battOk) Icons.Default.CheckCircle else Icons.Default.Warning, null,
+                            Modifier.size(20.dp),
+                            tint = if (battOk) cs.primary else cs.error
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("סוללה: ללא הגבלה")
+                    }
                     if (!battOk) Button(onClick = {
                         ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
                             .setData(Uri.parse("package:${ctx.packageName}")))
@@ -1218,18 +1386,18 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
                     run {
                         val st = DbCrypto.state(ctx)
                         Text(when {
-                            st == "encrypted" -> "🔒 מסד הנתונים (תזכורות ופתקים) מוצפן במכשיר"
-                            st == "locked" -> "⚠️ המסד המוצפן לא נפתח (המפתח אינו זמין). לא שונה דבר בקבצים; הסנכרון והגיבוי נעצרו עד להחלטה."
-                            st == "unreadable-reset" -> "⚠️ מפתח ההצפנה אבד (איפוס מכשיר או שינוי נעילת מסך). לפי בקשתך נפתח מסד חדש; הקובץ הישן נשמר (" + (ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getString("dbUnreadableFile", "") ?: "") + "). הנתונים יחזרו מהסנכרון או מהגיבוי."
-                            st.startsWith("failed") -> "⚠️ הצפנת המסד נכשלה, והנתונים נשארו כמו שהיו ולא אבדו: " + st.removePrefix("failed: ")
+                            st == "encrypted" -> "מסד הנתונים (תזכורות ופתקים) מוצפן במכשיר"
+                            st == "locked" -> "המסד המוצפן לא נפתח (המפתח אינו זמין). לא שונה דבר בקבצים; הסנכרון והגיבוי נעצרו עד להחלטה."
+                            st == "unreadable-reset" -> "מפתח ההצפנה אבד (איפוס מכשיר או שינוי נעילת מסך). לפי בקשתך נפתח מסד חדש; הקובץ הישן נשמר (" + (ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getString("dbUnreadableFile", "") ?: "") + "). הנתונים יחזרו מהסנכרון או מהגיבוי."
+                            st.startsWith("failed") -> "הצפנת המסד נכשלה, והנתונים נשארו כמו שהיו ולא אבדו: " + st.removePrefix("failed: ")
                             else -> "מסד הנתונים: בדיקה בהפעלה הבאה"
                         }, style = MaterialTheme.typography.bodySmall, color = if (st == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
                     }
                     run {
                         val ds = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getString("docEncState", "") ?: ""
                         Text(when {
-                            ds == "encrypted" -> "🔒 המסמכים (Word, PDF, גיליונות, מצגות) מוצפנים במכשיר"
-                            ds.startsWith("partial") -> "⚠️ חלק מהמסמכים עוד לא הוצפנו (" + ds.substringAfter(":") + "). הם נשארו תקינים ויוצפנו בהפעלה הבאה."
+                            ds == "encrypted" -> "המסמכים (Word, PDF, גיליונות, מצגות) מוצפנים במכשיר"
+                            ds.startsWith("partial") -> "חלק מהמסמכים עוד לא הוצפנו (" + ds.substringAfter(":") + "). הם נשארו תקינים ויוצפנו בהפעלה הבאה."
                             else -> "המסמכים: בדיקת הצפנה בהפעלה הבאה"
                         }, style = MaterialTheme.typography.bodySmall, color = if (ds == "encrypted") LocalContentColor.current else MaterialTheme.colorScheme.error)
                     }
@@ -1267,9 +1435,13 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
                         }
                     }
                     Text("קובץ אחד עם התזכורות, הפתקים והמסמכים. אפשר לשמור אותו ב-Drive או ב-OneDrive דרך בורר הקבצים.", style = MaterialTheme.typography.bodySmall)
-                    if (bkHasPw) Text("🔒 הגיבויים מוצפנים בסיסמה שלך. בלי הסיסמה אי אפשר לשחזר אותם.", style = MaterialTheme.typography.bodySmall)
-                    else Text("⚠️ הגיבוי כרגע לא מוגן: כל מי שיש לו גישה לקובץ או לתיקייה (למשל ב-Drive) יכול לקרוא את התזכורות, הפתקים והמסמכים. מומלץ להגדיר סיסמת גיבוי.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    OutlinedButton(onClick = { pwDlg = true }) { Text(if (bkHasPw) "🔒 שינוי / הסרת סיסמת גיבוי" else "🔒 הגדרת סיסמת גיבוי") }
+                    if (bkHasPw) Text("הגיבויים מוצפנים בסיסמה שלך. בלי הסיסמה אי אפשר לשחזר אותם.", style = MaterialTheme.typography.bodySmall)
+                    else Text("הגיבוי כרגע לא מוגן: כל מי שיש לו גישה לקובץ או לתיקייה (למשל ב-Drive) יכול לקרוא את התזכורות, הפתקים והמסמכים. מומלץ להגדיר סיסמת גיבוי.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = { pwDlg = true }) {
+                        Icon(AppIcons.Lock, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (bkHasPw) "שינוי / הסרת סיסמת גיבוי" else "הגדרת סיסמת גיבוי")
+                    }
                     if (pwDlg) {
                         var p1 by remember { mutableStateOf("") }
                         var p2 by remember { mutableStateOf("") }
@@ -1299,8 +1471,12 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = {
                             bkSave.launch("סדר יום גיבוי " + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + Backup.ext(ctx))
-                        }) { Text("💾 גיבוי") }
-                        OutlinedButton(onClick = { bkLoad.launch(arrayOf("*/*")) }) { Text("♻️ שחזור") }
+                        }) { Text("גיבוי") }
+                        OutlinedButton(onClick = { bkLoad.launch(arrayOf("*/*")) }) {
+                            Icon(AppIcons.Refresh, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("שחזור")
+                        }
                     }
                     var autoDir by remember { mutableStateOf(Backup.autoFolder(ctx)) }
                     var autoAt by remember { mutableLongStateOf(Backup.autoLast(ctx)) }
@@ -1314,7 +1490,7 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { pickDir.launch(null) }) { Text(if (autoDir == null) "📁 בחירת תיקייה" else "החלפת תיקייה") }
+                        OutlinedButton(onClick = { pickDir.launch(null) }) { Text(if (autoDir == null) "בחירת תיקייה" else "החלפת תיקייה") }
                         if (autoDir != null) {
                             OutlinedButton(onClick = { scopeB.launch { Toast.makeText(ctx, Backup.runAuto(ctx), Toast.LENGTH_LONG).show(); autoAt = Backup.autoLast(ctx) } }) { Text("גבה עכשיו") }
                             TextButton(onClick = { Backup.setAutoFolder(ctx, null); autoDir = null }) { Text("כבה") }
@@ -1322,7 +1498,11 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
                     }
                 }
                 SettingsGroup("🛠 כלים ואבחון") {
-                    TextButton({ ctx.startActivity(Intent(ctx, TranscribeActivity::class.java)) }) { Text("🎙️ תמלול הודעות קוליות (מודל, תמלולים אחרונים)") }
+                    TextButton({ ctx.startActivity(Intent(ctx, TranscribeActivity::class.java)) }) {
+                        Icon(AppIcons.Mic, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("תמלול הודעות קוליות (מודל, תמלולים אחרונים)")
+                    }
                     TextButton({ showWlog = true }) { Text("יומן פעולות מהשעון (לאבחון)") }
                     if (showWlog) AlertDialog(
                         onDismissRequest = { showWlog = false },
@@ -1352,19 +1532,78 @@ fun SettingsDialog(tick: Int, categories: List<Category>, top: @Composable Colum
     )
 }
 
+/** One compact summary chip: icon + count + label in a single 44dp row. */
 @Composable
 private fun SummaryTile(label: String, count: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        onClick = onClick, modifier = modifier.heightIn(min = 40.dp),
-        shape = RoundedCornerShape(20.dp),
+        onClick = onClick,
+        modifier = modifier.height(44.dp).semantics {
+            contentDescription = "$label: $count"
+            stateDescription = if (selected) "מסנן פעיל" else "מסנן כבוי"
+        },
+        shape = RoundedCornerShape(50),
         color = if (selected) cs.primaryContainer else cs.surface,
-        shadowElevation = if (selected) 0.dp else 1.dp
+        shadowElevation = if (selected) 2.dp else 1.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) cs.primary else cs.outline.copy(alpha = 0.35f))
     ) {
-        Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            Text("$count", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (selected) cs.onPrimaryContainer else cs.onSurface)
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, null, Modifier.size(16.dp), tint = if (selected) cs.primary else cs.onSurfaceVariant)
             Spacer(Modifier.width(4.dp))
-            Text(label, fontSize = 12.sp, maxLines = 1, softWrap = false, color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant)
+            Text("$count", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (selected) cs.primary else cs.onSurface)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                label, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** A horizontally scrolling filter row; while more chips are hidden past the edge, a fade + chevron hint at scrolling. */
+@Composable
+private fun FilterRow(content: LazyListScope.() -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val state = rememberLazyListState()
+    val canScroll by remember { derivedStateOf { state.canScrollForward } }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    Box(Modifier.fillMaxWidth()) {
+        LazyRow(
+            state = state,
+            modifier = Modifier.padding(vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            content = content
+        )
+        if (canScroll) {
+            // more chips lie toward the physical left in RTL, toward the right in LTR
+            val edge = if (rtl) Alignment.CenterStart else Alignment.CenterEnd
+            Box(
+                Modifier.align(edge).width(56.dp).height(44.dp).background(
+                    Brush.horizontalGradient(
+                        if (rtl) listOf(cs.background.copy(alpha = 0.95f), Color.Transparent)
+                        else listOf(Color.Transparent, cs.background.copy(alpha = 0.95f))
+                    )
+                ),
+                contentAlignment = edge
+            ) {
+                Surface(
+                    shape = CircleShape, color = cs.surface, shadowElevation = 2.dp,
+                    modifier = Modifier.padding(horizontal = 4.dp).size(28.dp)
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            if (rtl) Icons.Default.KeyboardArrowLeft else Icons.Default.KeyboardArrowRight,
+                            "יש עוד מסננים — גלול כדי לראות אותם",
+                            Modifier.size(20.dp), tint = cs.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1421,7 +1660,11 @@ private fun ListHeader(
         Text(name, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
         Text("  $count", color = cs.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
-        TextButton(onAdd) { Text("＋ פריט") }
+        TextButton(onAdd) {
+            Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("פריט")
+        }
         Box {
             IconButton({ menu = true }) { Icon(Icons.Default.MoreVert, "אפשרויות הרשימה") }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -1517,7 +1760,11 @@ private fun CalDiag() {
             }
             if (accs.isEmpty()) "לא נמצא חשבון גוגל במכשיר" else sb.toString() + "המתן דקה ובדוק שוב."
         }.getOrElse { "שגיאה: ${it.message}" }
-    }) { Text("🔄 הפעל סנכרון יומן ובקש סנכרון") }
+    }) {
+        Icon(AppIcons.Refresh, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("הפעל סנכרון יומן ובקש סנכרון")
+    }
     if (out.isNotBlank()) SelectionContainer { Text(out, style = MaterialTheme.typography.bodySmall) }
 }
 

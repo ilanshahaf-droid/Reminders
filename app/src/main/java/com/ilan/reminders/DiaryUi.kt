@@ -71,9 +71,10 @@ import java.time.temporal.IsoFields
 /** Meetings diary: week (default) / day (swipe right) / month (swipe left) views over the phone's calendar provider. */
 private val BAR: Color get() = Color(DS.bar)
 private val ORANGE: Color get() = Color(DS.today)
-private val WEEKEND_BG = Color(0xFFEFEFEF)
-private val GRID = Color(0xFFD9DCE3)
-private val INK = Color(0xFF222222)
+private val WEEKEND_BG: Color @Composable get() = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+private val GRID: Color @Composable get() = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+private val INK: Color @Composable get() = MaterialTheme.colorScheme.onSurface
+private val PURPLE = Color(0xFF6D28D9)
 /** calendars that are public holidays: shown smaller and greyed so they never compete with real events */
 private var holidayCals by mutableStateOf<Set<Long>>(emptySet())
 private val RED = Color(0xFFE53935)
@@ -144,7 +145,7 @@ fun DiaryHost(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -> Unit, 
         granted = CalRepo.hasRead(ctx) && CalRepo.hasWrite(ctx)
     }
     BackHandler { onReminders() }
-    Surface(Modifier.fillMaxSize(), color = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         if (!granted) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("📅", fontSize = 48.sp)
@@ -237,7 +238,6 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
     LaunchedEffect(tick) { openOffers = withContext(Dispatchers.IO) { runCatching { Offers.checkExpired(ctx) }; Offers.load(ctx) } }
     val pendOffers = PendingOpen.offers
     LaunchedEffect(pendOffers) { if (pendOffers != null) { offersOpen = pendOffers; PendingOpen.offers = null } }
-    var menuNav by remember { mutableStateOf(false) }
     var menuMore by remember { mutableStateOf(false) }
     val cals = remember(tick) { CalRepo.calendars(ctx) }
     var visPref by remember { mutableStateOf(prefs.getStringSet("diaryVis", null)?.mapNotNull { it.toLongOrNull() }?.toSet()) }
@@ -302,6 +302,7 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
     val onEvent: (Ev) -> Unit = { e -> val h = holdOf(e); if (h != null) offersOpen = h else if (e.id < 0 && !GoogleCal.isGoogle(e)) remTask = taskList.firstOrNull { it.id == -e.id } else editing = EditTarget(e, e.days(zone).first, null) }
     val onNew: (LocalDate, LocalTime?) -> Unit = { d, t -> editing = EditTarget(null, d, t) }
     var weekCell by remember { mutableStateOf(prefs.getString("weekCell", "chart") ?: "chart") }
+    var weekMode by remember { mutableStateOf(prefs.getString("weekMode", "cells") ?: "cells") }   // cells (default) / table
     var showWeekCell by remember { mutableStateOf(false) }
     val voiceLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -336,19 +337,11 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
 
     LaunchedEffect(cals) { holidayCals = cals.filter { Regex("holiday|jewish|חג|חגי|חגים|ישראל.*לוח", RegexOption.IGNORE_CASE).containsMatchIn(it.name) }.map { it.id }.toSet() }
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(Modifier.fillMaxSize().background(appBackground())) {
             // ---- top bar ----
-            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+            Column(Modifier.fillMaxWidth().statusBarsPadding()) {
                 TabSwitch("diary", onReminders, onNotes, onDocs)
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        IconButton({ menuNav = true }, Modifier.size(44.dp)) { Icon(Icons.Default.Menu, "תפריט", tint = MaterialTheme.colorScheme.onSurface) }
-                        DropdownMenu(menuNav, { menuNav = false }) {
-                            DropdownMenuItem({ Text("⏳ הצעות פגישה" + if (openOffers.isNotEmpty()) " (${openOffers.size})" else "") }, { menuNav = false; offersOpen = "" })
-                            HorizontalDivider()
-                            DropdownMenuItem({ Text("⚙ הגדרות") }, { menuNav = false; showSettings = true })
-                        }
-                    }
                     val page = pager.currentPage
                     Column(Modifier.widthIn(max = 92.dp).padding(horizontal = 6.dp).clickable { dayNum = today.toEpochDay() }) {
                         val mon = HE_MONTHS[date.monthValue - 1]
@@ -383,7 +376,8 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                             })
                             DropdownMenuItem({ Text("הדבקת לוח זמנים…") }, { menuMore = false; showImport = true })
                             DropdownMenuItem({ Text("רענון") }, { menuMore = false; tick++ })
-                            DropdownMenuItem({ Text("אבחון היום הנוכחי") }, { menuMore = false; showDiag = true })
+                            HorizontalDivider()
+                            DropdownMenuItem({ Text("⚙ הגדרות") }, { menuMore = false; showSettings = true })
                         }
                     }
                 }
@@ -396,13 +390,34 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                     Text("פתיחה ›", fontSize = 13.sp, color = Color(0xFF5E35B1))
                 }
             }
+            // ---- segmented day | week | month, right to left (swipe still works) ----
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)).padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                listOf(2 to "יום", 1 to "שבוע", 0 to "חודש").forEach { (pg, label) ->
+                    val sel = pager.currentPage == pg
+                    Box(
+                        Modifier.weight(1f).height(24.dp).clip(RoundedCornerShape(11.dp))
+                            .background(if (sel) PURPLE else Color.Transparent)
+                            .clickable { scope.launch { pager.animateScrollToPage(pg) } },
+                        contentAlignment = Alignment.Center
+                    ) { Text(label, fontSize = 13.sp, fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                        color = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
             // ---- pager: day | week | month ----
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
+                HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+                    .clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surface)) { page ->
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         when (page) {
                             2 -> VPager(date, { it }, { d, n -> d.plusDays(n.toLong()) }, { dayNum = it.toEpochDay() }) { d -> DayView(d, events, zone, today, onNew, onEvent, onDay, {}) }
-                            1 -> VPager(date, { wkStart(it) }, { d, n -> d.plusWeeks(n.toLong()) }, { dayNum = it.toEpochDay() }) { d -> WeekView(d, events, zone, today, onDay, onCellEv, onNew, cals, taskList, weekCell, listOf(onReminders, onNotes, onDocs)) }
+                            1 -> VPager(date, { wkStart(it) }, { d, n -> d.plusWeeks(n.toLong()) }, { dayNum = it.toEpochDay() }) { d ->
+                                if (weekMode == "table") WeekTableView(d, events, zone, today, onDay, onCellEv, onNew)
+                                else WeekView(d, events, zone, today, onDay, onCellEv, onNew, cals, taskList, weekCell, listOf(onReminders, onNotes, onDocs))
+                            }
                             else -> VPager(date, { it.year * 12 + it.monthValue }, { d, n -> d.plusMonths(n.toLong()) }, { dayNum = it.toEpochDay() }) { d -> MonthView(d, events, zone, today, onDay, onCellEv, {}) }
                         }
                     }
@@ -454,10 +469,12 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
                 confirmButton = { TextButton({ showDiag = false }) { Text("סגירה") } })
         }
         if (showSettings) DiarySettingsHost(cals, visible, defCal, weekCell, onWeekCell = { weekCell = it; prefs.edit().putString("weekCell", it).apply() },
+            weekMode = weekMode, onWeekMode = { weekMode = it; prefs.edit().putString("weekMode", it).apply() },
             onSaveCals = { vis, def ->
                 visPref = vis; defCal = def; tick++
                 prefs.edit().putStringSet("diaryVis", vis.map { it.toString() }.toSet()).putLong("diaryDef", def).apply()
-            }, onClose = { DS.save(ctx); showSettings = false; tick++ })
+            }, onDiag = { DS.save(ctx); showSettings = false; showDiag = true },
+            onClose = { DS.save(ctx); showSettings = false; tick++ })
     }
 }
 
@@ -491,7 +508,7 @@ private fun DayDialog(
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, txt), "שיתוף אירוע").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
     androidx.compose.ui.window.Dialog(onClose, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.8f), shape = RoundedCornerShape(6.dp), color = Color.White) {
+        Surface(Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.8f), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface) {
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -768,7 +785,7 @@ private fun WeekDayCell(d: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate
     val idx = dayIdx(d); val isToday = d == today
     val evs = remember(all, d) { dayEvs(all, d, z) }
     FitCell(
-        modifier.background(if (idx >= 5) WEEKEND_BG else Color.White), evs, 28.dp,
+        modifier.background(if (idx >= 5) WEEKEND_BG else MaterialTheme.colorScheme.surface), evs, 28.dp,
         header = { hidden ->
             Row(
                 Modifier.fillMaxSize().background(if (isToday) ORANGE.copy(alpha = 0.16f) else Color.Transparent).clickable { onDay(d) }.padding(horizontal = 6.dp),
@@ -820,7 +837,7 @@ private fun FitCell(
 
 @Composable
 private fun MiniWeek(start: LocalDate, all: List<Ev>, z: ZoneId, selected: LocalDate?, today: LocalDate, modifier: Modifier, onDay: (LocalDate) -> Unit) {
-    Column(modifier.background(Color(0xFFF3F6F9))) {
+    Column(modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))) {
         Row(Modifier.fillMaxWidth().height(18.dp).background(BAR.copy(alpha = 0.9f))) {
             for (i in 0..6) {
                 val d = start.plusDays(i.toLong())
@@ -833,8 +850,9 @@ private fun MiniWeek(start: LocalDate, all: List<Ev>, z: ZoneId, selected: Local
                 val d = start.plusDays(i.toLong())
                 val evs = remember(all, d) { dayEvs(all, d, z).filter { !it.allDay } }
                 val allDay = remember(all, d) { dayEvs(all, d, z).any { it.allDay } }
+                val gridCol = GRID
                 Canvas(Modifier.weight(1f).fillMaxHeight().background(if (d == selected) BAR.copy(alpha = 0.10f) else Color.Transparent).clickable { onDay(d) }) {
-                    drawRect(GRID, Offset(0f, 0f), Size(1.5f, size.height))
+                    drawRect(gridCol, Offset(0f, 0f), Size(1.5f, size.height))
                     if (allDay) drawRect(Color(0xFFE57373).copy(alpha = 0.35f), Offset(0f, 0f), Size(size.width, size.height))
                     evs.forEach { e ->
                         val (a, b) = spanOn(e, d, z)
@@ -851,7 +869,7 @@ private fun MiniWeek(start: LocalDate, all: List<Ev>, z: ZoneId, selected: Local
 @Composable
 private fun WeekView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate, onDay: (LocalDate) -> Unit, onEvent: (Ev, LocalDate) -> Unit, onNew: (LocalDate, LocalTime?) -> Unit, cals: List<Cal>, tasks: List<Task>, cellMode: String, nav: List<() -> Unit>) {
     val start = wkStart(date)
-    Row(Modifier.fillMaxSize().background(Color.White)) {
+    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         Column(Modifier.weight(1f).fillMaxHeight()) {
             for (i in 0..3) WeekDayCell(start.plusDays(i.toLong()), all, z, today, Modifier.weight(1f).fillMaxWidth(), onDay, onEvent, onNew)
         }
@@ -864,6 +882,133 @@ private fun WeekView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate
     }
 }
 
+
+
+/** Alternative week look: hour timetable 07:00–20:00, one column per day (Sunday rightmost), coloured event blocks. */
+@Composable
+private fun WeekTableView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate, onDay: (LocalDate) -> Unit, onEvent: (Ev, LocalDate) -> Unit, onNew: (LocalDate, LocalTime?) -> Unit) {
+    val start = wkStart(date)
+    val cs = MaterialTheme.colorScheme
+    val hourH = 52.dp
+    val fromMin = 7 * 60; val toMin = 20 * 60
+    var nowMin by remember { mutableStateOf(LocalTime.now().let { it.hour * 60 + it.minute }) }
+    LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); nowMin = LocalTime.now().let { it.hour * 60 + it.minute } } }
+    Column(Modifier.fillMaxSize().background(cs.surface)) {
+        // day strip
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp)) {
+            for (i in 0..6) {
+                val d = start.plusDays(i.toLong()); val isToday = d == today
+                Column(
+                    Modifier.weight(1f).clickable { onDay(d) }.padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(HE_DAYS[i], fontSize = 12.sp, color = cs.onSurfaceVariant)
+                    Box(
+                        Modifier.size(30.dp).clip(CircleShape).background(if (isToday) PURPLE else Color.Transparent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("${d.dayOfMonth}", fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            color = when { isToday -> Color.White; i == 6 -> RED; else -> cs.onSurface })
+                    }
+                }
+            }
+            Spacer(Modifier.width(36.dp))
+        }
+        // all-day strip
+        val anyAllDay = (0..6).any { i -> dayEvs(all, start.plusDays(i.toLong()), z).any { it.allDay } }
+        if (anyAllDay) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                for (i in 0..6) {
+                    val d = start.plusDays(i.toLong())
+                    Column(Modifier.weight(1f).padding(horizontal = 1.dp)) {
+                        dayEvs(all, d, z).filter { it.allDay }.take(2).forEach { e ->
+                            val hol = e.calId in holidayCals
+                            Box(Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(4.dp))
+                                .background(evColor(e).copy(alpha = if (hol) 0.12f else 0.30f))
+                                .clickable { onEvent(e, d) }.padding(horizontal = 3.dp, vertical = 1.dp)) {
+                                Text(e.title, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    color = if (hol) cs.onSurfaceVariant else cs.onSurface)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.width(36.dp))
+            }
+        }
+        HorizontalDivider(color = GRID)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val labelW = 36.dp
+            val colW = (maxWidth - labelW) / 7
+            val gridH = hourH * ((toMin - fromMin) / 60)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(
+                        Modifier.fillMaxWidth().height(gridH).pointerInput(start) {
+                            detectTapGestures { off ->
+                                val colFromLeft = (off.x / colW.toPx()).toInt().coerceIn(0, 6)
+                                val i = 6 - colFromLeft
+                                val mins = fromMin + (off.y / hourH.toPx() * 60).toInt()
+                                onNew(start.plusDays(i.toLong()), LocalTime.of((mins / 60).coerceIn(0, 23), 0))
+                            }
+                        }
+                    ) {
+                        // hour lines + labels (labels on the right, RTL side)
+                        for (h in (fromMin / 60)..(toMin / 60)) {
+                            val y = hourH * (h - fromMin / 60)
+                            Box(Modifier.absoluteOffset(y = y).fillMaxWidth().height(1.dp).background(cs.outline.copy(alpha = 0.25f)))
+                            if (h < toMin / 60) Text("%02d:00".format(h), fontSize = 10.sp, color = cs.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.TopEnd).absoluteOffset(y = y + 2.dp).width(labelW).padding(end = 4.dp), textAlign = TextAlign.End)
+                        }
+                        // day separators + today column tint
+                        for (i in 0..6) {
+                            val x = colW * (6 - i)
+                            Box(Modifier.absoluteOffset(x = x).width(1.dp).fillMaxHeight().background(cs.outline.copy(alpha = 0.25f)))
+                            if (start.plusDays(i.toLong()) == today)
+                                Box(Modifier.absoluteOffset(x = x).width(colW).fillMaxHeight().background(PURPLE.copy(alpha = 0.06f)))
+                        }
+                        // events
+                        for (i in 0..6) {
+                            val d = start.plusDays(i.toLong())
+                            val slots = remember(all, d) {
+                                dayEvs(all, d, z).filter { !it.allDay }.map { e ->
+                                    val (a, b) = spanOn(e, d, z)
+                                    DSlot(e, a.coerceIn(fromMin, toMin - 20), b.coerceIn(fromMin + 20, toMin))
+                                }.also { placeSlots(it) }
+                            }
+                            slots.forEach { sl ->
+                                val w = colW / sl.n
+                                val hgt = maxOf(20.dp, hourH * ((sl.b - sl.a) / 60f))
+                                val col = evColor(sl.e)
+                                Box(
+                                    Modifier.absoluteOffset(x = colW * (6 - i) + w * sl.col + 1.dp, y = hourH * ((sl.a - fromMin) / 60f))
+                                        .size(w - 2.dp, hgt - 1.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(col.copy(alpha = if (Offers.isHold(sl.e.title)) 0.45f else 0.85f))
+                                        .clickable { onEvent(sl.e, d) }
+                                        .padding(horizontal = 3.dp, vertical = 2.dp)
+                                ) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                                        Column {
+                                            Text(sl.e.title, fontSize = 11.sp, lineHeight = 13.sp, color = Color.White,
+                                                fontWeight = FontWeight.Medium, maxLines = if (hgt > 40.dp) 3 else 1, overflow = TextOverflow.Ellipsis)
+                                            if (hgt > 44.dp) Text(hm(sl.e.startTime(z)), fontSize = 10.sp, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // current-time line
+                        if (today in start..start.plusDays(6) && nowMin in fromMin..toMin) {
+                            val y = hourH * ((nowMin - fromMin) / 60f)
+                            Box(Modifier.absoluteOffset(y = y).fillMaxWidth().height(2.dp).background(RED))
+                            Box(Modifier.align(Alignment.TopEnd).absoluteOffset(y = y - 4.dp).size(9.dp).clip(CircleShape).background(RED))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 private val WEEK_CELL_OPTIONS = listOf(
     "chart" to "גרף עומס השבוע",
@@ -897,7 +1042,7 @@ private fun WeekExtraCell(mode: String, start: LocalDate, all: List<Ev>, z: Zone
     val weekMs0 = start.atStartOfDay(z).toInstant().toEpochMilli()
     val weekMs1 = endD.plusDays(1).atStartOfDay(z).toInstant().toEpochMilli()
     val head: @Composable (String) -> Unit = { t -> Text(t, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = BAR) }
-    Column(modifier.background(Color(0xFFF3F6F9)).padding(horizontal = 8.dp, vertical = 6.dp).verticalScroll(rememberScrollState())) {
+    Column(modifier.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)).padding(horizontal = 8.dp, vertical = 6.dp).verticalScroll(rememberScrollState())) {
         when (mode) {
             "hours" -> {
                 head("שעות פגישות השבוע")
@@ -985,9 +1130,9 @@ private fun WeekExtraCell(mode: String, start: LocalDate, all: List<Ev>, z: Zone
 private fun MonthView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate, onDay: (LocalDate) -> Unit, onEvent: (Ev, LocalDate) -> Unit, onShift: (Int) -> Unit) {
     val first = date.withDayOfMonth(1)
     val gridStart = wkStart(first)
-    Column(Modifier.fillMaxSize().background(Color.White)) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFFF1F2F7)).padding(vertical = 6.dp)) {
-            for (i in 0..6) Text("יום ${HE_DAYS[i]}", Modifier.weight(1f), color = Color(0xFF4A4F66), fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(vertical = 6.dp)) {
+            for (i in 0..6) Text("יום ${HE_DAYS[i]}", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, textAlign = TextAlign.Center, maxLines = 1)
         }
         val rows = ((sundayIdxOf(first) + date.lengthOfMonth() + 6) / 7)
         for (r in 0 until rows) {
@@ -1006,7 +1151,7 @@ private fun MonthCell(d: LocalDate, inMonth: Boolean, all: List<Ev>, z: ZoneId, 
     val idx = dayIdx(d); val isToday = d == today
     val evs = remember(all, d) { dayEvs(all, d, z) }
     FitCell(
-        modifier.background(if (inMonth) Color.White else Color(0xFFE4E4E4)).border(0.5.dp, GRID).clickable { onDay(d) }, evs, 20.dp,
+        modifier.background(if (inMonth) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)).border(0.5.dp, GRID).clickable { onDay(d) }, evs, 20.dp,
         header = { hidden ->
             Row(Modifier.fillMaxSize().padding(horizontal = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${d.dayOfMonth}", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (idx == 6) RED else INK,
@@ -1108,7 +1253,7 @@ private fun DayView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate,
                 }
             }
         }
-        Column(Modifier.width(64.dp).fillMaxHeight().background(Color(0xFFEFF3F7)).padding(horizontal = 4.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(64.dp).fillMaxHeight().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)).padding(horizontal = 4.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(HE_MONTHS[date.monthValue - 1], fontSize = 12.sp, color = BAR, maxLines = 1)
             Text("${date.dayOfMonth}", fontSize = 34.sp, color = BAR, fontWeight = FontWeight.Medium)
             Text(DAY_FULL[dayIdx(date)].removePrefix("יום "), fontSize = 12.sp, color = BAR, maxLines = 1)
@@ -1751,10 +1896,11 @@ private fun DlgOrTab(tab: Boolean, onDismissRequest: () -> Unit, title: @Composa
 }
 
 @Composable
-private fun DiarySettingsHost(cals: List<Cal>, visible: Set<Long>, defCal: Long, weekCell: String, onWeekCell: (String) -> Unit, onSaveCals: (Set<Long>, Long) -> Unit, onClose: () -> Unit) {
+private fun DiarySettingsHost(cals: List<Cal>, visible: Set<Long>, defCal: Long, weekCell: String, onWeekCell: (String) -> Unit, weekMode: String = "cells", onWeekMode: (String) -> Unit = {}, onSaveCals: (Set<Long>, Long) -> Unit, onDiag: () -> Unit = {}, onClose: () -> Unit) {
     var tabI by remember { mutableStateOf(0) }
-    val tabs = listOf("יומנים", "התראות", "תצוגה", "ברירות מחדל", "משבצת")
+    val tabs = listOf("יומנים", "התראות", "תצוגה", "ברירות מחדל", "שבוע", "אבחון")
     var wc by remember { mutableStateOf(weekCell) }
+    var wm by remember { mutableStateOf(weekMode) }
     AlertDialog(
         onDismissRequest = onClose, title = { Text("הגדרות") },
         text = {
@@ -1769,7 +1915,20 @@ private fun DiarySettingsHost(cals: List<Cal>, visible: Set<Long>, defCal: Long,
                         1 -> NotifSettings(true, onClose)
                         2 -> FontSettings(true, onClose)
                         3 -> EventDefaults(true, onClose)
-                        else -> Box(Modifier.verticalScroll(rememberScrollState())) { WeekCellSettings(wc, true, onClose) { wc = it; onWeekCell(it) } }
+                        4 -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text("מראה תצוגת השבוע", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            listOf("cells" to "תאי ימים (המראה הנוכחי)", "table" to "טבלת שעות").forEach { (k, l) ->
+                                Row(Modifier.fillMaxWidth().clickable { wm = k; onWeekMode(k) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(wm == k, { wm = k; onWeekMode(k) }); Spacer(Modifier.width(6.dp)); Text(l, fontSize = 16.sp)
+                                }
+                            }
+                            if (wm == "cells") { HorizontalDivider(Modifier.padding(vertical = 8.dp)); WeekCellSettings(wc, true, onClose) { wc = it; onWeekCell(it) } }
+                        }
+                        else -> Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text("אבחון", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("מציג את האירועים שנטענו ליום הנוכחי, לצורך בדיקת תקלות סנכרון ותצוגה.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
+                            Button(onDiag) { Text("אבחון היום הנוכחי") }
+                        }
                     }
                 }
             }
@@ -1802,7 +1961,7 @@ private fun DiarySearch(visible: Set<Long>, zone: ZoneId, onPick: (Ev, LocalDate
         m.filter { it.end >= now }.sortedBy { it.begin } + m.filter { it.end < now }.sortedByDescending { it.begin }
     }
     val df = remember { java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy") }
-    Surface(Modifier.fillMaxSize(), color = Color.White) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 12.dp)) {
             Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(

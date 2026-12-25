@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -34,7 +35,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -53,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -121,7 +129,7 @@ fun TabSwitch(current: String, onReminders: () -> Unit, onNotes: () -> Unit, onD
                     shadowElevation = if (sel) 4.dp else 0.dp
                 ) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                        Icon(icon, null, Modifier.size(20.dp), tint = if (sel) cs.onPrimary else cs.onSurfaceVariant)
+                        Icon(icon, contentDescription = label, modifier = Modifier.size(20.dp), tint = if (sel) cs.onPrimary else cs.onSurfaceVariant)
                         Spacer(Modifier.width(4.dp))
                         Text(
                             label, style = MaterialTheme.typography.labelLarge, fontSize = 15.sp, maxLines = 1, softWrap = false,
@@ -300,21 +308,25 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                     }
                                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
                                         horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)) {
-                                        @Composable fun Act(emoji: String, label: String, onClick: () -> Unit) {
+                                        @Composable fun Act(label: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
                                             Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp).widthIn(min = 56.dp),
                                                 horizontalAlignment = Alignment.CenterHorizontally) {
-                                                if (emoji == "share") Icon(ShareVec, null, Modifier.size(24.dp), tint = cs.onBackground) else Text(emoji, fontSize = 22.sp)
+                                                icon()
                                                 Spacer(Modifier.height(3.dp))
                                                 Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false, color = cs.onBackground)
                                             }
                                         }
-                                        Act("📌", if (selNotes.isNotEmpty() && selNotes.all { it.pinned }) "בטל הצמדה" else "הצמד") {
+                                        Act(if (selNotes.isNotEmpty() && selNotes.all { it.pinned }) "בטל הצמדה" else "הצמד", {
                                             val pin = !selNotes.all { it.pinned }
                                             scope.launch { selNotes.forEach { Notes.save(ctx, it.copy(pinned = pin)) } }
                                             clearSel()
-                                        }
+                                        }) { Icon(AppIcons.Star, null, Modifier.size(24.dp), tint = cs.onBackground) }
                                         Box {
-                                            Act("🎨", "צבע") { selColorMenu = true }
+                                            Act("צבע", { selColorMenu = true }) {
+                                                Box(Modifier.size(24.dp).clip(CircleShape)
+                                                    .background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color(0xFFF28B82), Color(0xFFFDD663), Color(0xFF81C995), Color(0xFF8AB4F8), Color(0xFFF28B82))))
+                                                    .border(1.dp, cs.outline, CircleShape))
+                                            }
                                             DropdownMenu(expanded = selColorMenu, onDismissRequest = { selColorMenu = false }) {
                                                 Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     (listOf("" to null as Color?) + NOTE_COLORS.map { it.first to noteColor(it.first, dark) }).forEach { (key, c) ->
@@ -331,7 +343,7 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                             }
                                         }
                                         if (categories.isNotEmpty()) Box {
-                                            Act("🏷", "קטגוריה") { selCatMenu = true }
+                                            Act("קטגוריה", { selCatMenu = true }) { Icon(AppIcons.List, null, Modifier.size(24.dp), tint = cs.onBackground) }
                                             DropdownMenu(expanded = selCatMenu, onDismissRequest = { selCatMenu = false }) {
                                                 DropdownMenuItem(text = { Text("ללא קטגוריה") }, onClick = {
                                                     selCatMenu = false; scope.launch { selNotes.forEach { Notes.save(ctx, it.copy(categoryId = 0)) } }; clearSel()
@@ -343,15 +355,16 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                                 }
                                             }
                                         }
-                                        Act("share", "שיתוף") {
-                                            shareNote(ctx, selNotes.firstOrNull()?.copy(
+                                        Act("שיתוף", shareAct@{
+                                            val first = selNotes.firstOrNull() ?: return@shareAct
+                                            shareNote(ctx, first.copy(
                                                 title = "פתקים", plain = selNotes.filter { !it.locked }.joinToString("\n\n———\n\n") { it.asText() }, html = ""
-                                            ) ?: return@Act)
-                                        }
-                                        Act("🗑", "מחיקה") {
+                                            ))
+                                        }) { Icon(ShareVec, null, Modifier.size(24.dp), tint = cs.onBackground) }
+                                        Act("מחיקה", {
                                             scope.launch { selNotes.forEach { Notes.trash(ctx, it) } }
                                             clearSel()
-                                        }
+                                        }) { Icon(Icons.Default.Delete, null, Modifier.size(24.dp), tint = cs.error) }
                                     }
                                 }
                                 TabSwitch("notes", onReminders = onReminders, onNotes = {}, onDocs = onDocs, hPad = 6.dp, onDiary = onDiary)
@@ -383,9 +396,9 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                             Box {
                                                 IconButton({ menuOpen = true }, Modifier.size(48.dp)) { Icon(Icons.Default.MoreVert, "תפריט") }
                                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                                    DropdownMenuItem(text = { Text("🔎 חיפוש בכל האפליקציה") }, onClick = { menuOpen = false; GlobalSearch.open = true })
-                                                    DropdownMenuItem(text = { Text("📷 תמלל תמונה לפתק") }, onClick = { menuOpen = false; if (GeminiOcr.key(ctx).isBlank()) ocrKeyDlg = true else ocrPick.launch("image/*") })
-                                                    if (GeminiOcr.key(ctx).isNotBlank()) DropdownMenuItem(text = { Text("🔑 מפתח Gemini") }, onClick = { menuOpen = false; ocrKeyDlg = true })
+                                                    DropdownMenuItem(text = { Text("חיפוש בכל האפליקציה") }, leadingIcon = { Icon(Icons.Default.Search, null) }, onClick = { menuOpen = false; GlobalSearch.open = true })
+                                                    DropdownMenuItem(text = { Text("תמלל תמונה לפתק") }, onClick = { menuOpen = false; if (GeminiOcr.key(ctx).isBlank()) ocrKeyDlg = true else ocrPick.launch("image/*") })
+                                                    if (GeminiOcr.key(ctx).isNotBlank()) DropdownMenuItem(text = { Text("מפתח Gemini") }, onClick = { menuOpen = false; ocrKeyDlg = true })
                                                     DropdownMenuItem(text = { Text("בחר") }, onClick = { menuOpen = false; selMode = true })
                                                     DropdownMenuItem(text = { Text("הצג") }, onClick = { menuOpen = false; showView = true })
                                                     DropdownMenuItem(text = { Text("מיין") }, onClick = { menuOpen = false; showSort = true })
@@ -405,14 +418,37 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                                 }
                                 if (searching) OutlinedTextField(
                                     query, { query = it }, singleLine = true, placeholder = { Text("חיפוש בפתקים") },
+                                    shape = RoundedCornerShape(24.dp),
+                                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                                    trailingIcon = {
+                                        if (query.isNotEmpty()) IconButton({ query = "" }) { Icon(Icons.Default.Close, "נקה חיפוש") }
+                                    },
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                                 )
-                                if (categories.isNotEmpty()) LazyRow(
-                                    Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    item { FilterChip(catFilter == null, { catFilter = null }, label = { Text("הכל") }) }
-                                    items(categories, key = { it.id }) { c ->
-                                        FilterChip(catFilter == c.id, { catFilter = if (catFilter == c.id) null else c.id }, label = { Text(c.name) })
+                                if (categories.isNotEmpty()) {
+                                    val filterState = rememberLazyListState()
+                                    Box(Modifier.padding(top = 8.dp)) {
+                                        LazyRow(
+                                            state = filterState,
+                                            // trailing room so the last chip can scroll clear of the hint button
+                                            contentPadding = PaddingValues(end = 40.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            item { FilterChip(catFilter == null, { catFilter = null }, label = { Text("הכל") }) }
+                                            items(categories, key = { it.id }) { c ->
+                                                FilterChip(catFilter == c.id, { catFilter = if (catFilter == c.id) null else c.id }, label = { Text(c.name) })
+                                            }
+                                        }
+                                        // scroll hint: in RTL more chips wait on the left (the end side)
+                                        if (filterState.canScrollForward) Surface(
+                                            onClick = { scope.launch { filterState.animateScrollBy(240f) } },
+                                            shape = CircleShape, color = cs.surface.copy(alpha = 0.92f), shadowElevation = 3.dp,
+                                            modifier = Modifier.align(Alignment.CenterEnd).size(32.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(Icons.Default.KeyboardArrowLeft, "עוד קטגוריות", Modifier.size(20.dp), tint = cs.onSurfaceVariant)
+                                            }
+                                        }
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
@@ -426,8 +462,27 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                             Text("אחרים", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                         }
                         items(others, key = { it.id }) { n -> card(n) }
-                        if (shown.isEmpty() && notes.isNotEmpty()) item(span = StaggeredGridItemSpan.FullLine, key = "none") {
-                            Text("לא נמצאו פתקים", Modifier.padding(24.dp), color = cs.onSurfaceVariant)
+                        if (shown.isEmpty()) item(span = StaggeredGridItemSpan.FullLine, key = "none") {
+                            Column(
+                                Modifier.fillMaxWidth().padding(top = 56.dp, start = 24.dp, end = 24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(AppIcons.Edit, null, Modifier.size(44.dp), tint = cs.onSurfaceVariant.copy(alpha = 0.6f))
+                                if (notes.isEmpty()) {
+                                    Text("אין פתקים עדיין", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                                    Text("צור את הפתק הראשון שלך", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                                    Button({ tplDlg = true }) {
+                                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("פתק חדש")
+                                    }
+                                } else {
+                                    Text("לא נמצאו פתקים", style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+                                    Text("נסה חיפוש אחר או נקה את הסינון", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                                    OutlinedButton({ query = ""; searching = false; catFilter = null }) { Text("ניקוי סינון") }
+                                }
+                            }
                         }
                     }
                     if (tplDlg) AlertDialog(
@@ -447,13 +502,16 @@ fun NotesHost(onReminders: () -> Unit, onDocs: () -> Unit = {}, onDiary: () -> U
                     )
                     Surface(
                         onClick = { tplDlg = true },
-                        shape = RoundedCornerShape(32.dp), color = cs.surface, shadowElevation = 10.dp,
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 28.dp, vertical = 16.dp).fillMaxWidth().height(64.dp)
+                        shape = RoundedCornerShape(32.dp), color = cs.primary, shadowElevation = 10.dp,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 28.dp, vertical = 16.dp).fillMaxWidth().height(60.dp)
                     ) {
-                        Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("פתק חדש", style = MaterialTheme.typography.titleMedium, color = cs.onSurfaceVariant)
-                            Spacer(Modifier.weight(1f))
-                            Text("＋", fontSize = 28.sp, color = cs.primary)
+                        Row(
+                            Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Default.Add, null, tint = cs.onPrimary)
+                            Spacer(Modifier.width(8.dp))
+                            Text("פתק חדש", style = MaterialTheme.typography.titleMedium, color = cs.onPrimary)
                         }
                     }
                 }
@@ -561,28 +619,53 @@ private fun NoteCard(
     selected: Boolean = false
 ) {
     val cs = MaterialTheme.colorScheme
-    val bg = noteColor(n.color, dark) ?: cs.surface
+    // subtle tint only: the note color is blended into the surface instead of filling the card
+    val tint = noteColor(n.color, dark)
+    val bg = if (tint == null) cs.surface else androidx.compose.ui.graphics.lerp(cs.surface, tint, if (dark) 0.55f else 0.45f)
     Box {
         Surface(
             shape = RoundedCornerShape(18.dp), color = bg, shadowElevation = 2.dp,
             border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, cs.primary) else null,
             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).combinedClickable(onClick = onClick, onLongClick = onLong)
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (selected) Text("✔ נבחר", fontSize = 13.sp, color = cs.primary)
-                if (n.pinned) Text("📌", fontSize = 14.sp)
-                if (n.title.isNotBlank()) Text(
-                    n.title, style = MaterialTheme.typography.titleMedium, color = cs.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis
-                )
-                if (n.locked) Text("🔒 פתק נעול", color = cs.onSurfaceVariant)
-                else if (n.plain.isNotBlank()) Text(
-                    n.plain, style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp), color = cs.onSurface.copy(alpha = 0.85f),
-                    maxLines = 4, overflow = TextOverflow.Ellipsis
-                )
-                if (!n.locked && n.title.isBlank() && n.plain.isBlank()) Text("פתק ריק", color = cs.onSurfaceVariant)
-                if (cat != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).clip(CircleShape).background(Color(cat.color)))
-                    Text("  " + cat.name, fontSize = 13.sp, color = cs.onSurfaceVariant)
+            Row(Modifier.height(IntrinsicSize.Min)) {
+                // category strip on the start edge (right in RTL)
+                if (cat != null) Box(Modifier.width(5.dp).fillMaxHeight().background(Color(cat.color)))
+                Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (selected) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Default.Check, null, Modifier.size(16.dp), tint = cs.primary)
+                        Text("נבחר", fontSize = 13.sp, color = cs.primary)
+                    }
+                    // title row: category chip sits next to the title, not at the bottom
+                    if (n.title.isNotBlank() || cat != null || n.pinned) Row(
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (n.title.isNotBlank()) Text(
+                            n.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                            color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis
+                        ) else Spacer(Modifier.weight(1f))
+                        if (n.pinned) Icon(AppIcons.Star, "מוצמד", Modifier.size(16.dp), tint = cs.primary)
+                        if (cat != null) Surface(shape = RoundedCornerShape(50), color = Color(cat.color).copy(alpha = 0.18f)) {
+                            Row(
+                                Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(cat.color)))
+                                Text(cat.name, fontSize = 11.sp, maxLines = 1, color = cs.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (n.locked) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(AppIcons.Lock, null, Modifier.size(18.dp), tint = cs.onSurfaceVariant)
+                        Text("פתק נעול", color = cs.onSurfaceVariant)
+                    }
+                    // preview: 3-4 lines with generous line height, enough to recognize the note
+                    else if (n.plain.isNotBlank()) Text(
+                        n.plain.trim(), style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
+                        color = cs.onSurface.copy(alpha = 0.85f),
+                        maxLines = if (n.title.isNotBlank()) 3 else 4, overflow = TextOverflow.Ellipsis
+                    )
+                    if (!n.locked && n.title.isBlank() && n.plain.isBlank()) Text("פתק ריק", color = cs.onSurfaceVariant)
                 }
             }
         }
@@ -715,13 +798,17 @@ fun NoteEditorScreen(note: Note, categories: List<Category>, dark: Boolean, onCl
 
     Column(Modifier.fillMaxSize().background(bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (full) TextButton({ full = false }) { Text("⤡ יציאה ממסך מלא") }
+            if (full) TextButton({ full = false }) { Text("יציאה ממסך מלא") }
             else IconButton({ finish() }) { Icon(Icons.Default.Check, "סיום") }
             Spacer(Modifier.weight(1f))
             if (!full) IconButton({ dictate() }) { Icon(AppIcons.Mic, "הכתבה") }
-            TextButton({ pinned = !pinned }) { Text("📌", fontSize = 20.sp, modifier = Modifier.alpha(if (pinned) 1f else 0.35f)) }
+            IconButton({ pinned = !pinned }) { Icon(AppIcons.Star, if (pinned) "בטל הצמדה" else "הצמד", Modifier.size(22.dp).alpha(if (pinned) 1f else 0.35f), tint = if (pinned) cs.primary else cs.onSurface) }
             Box {
-                TextButton({ colorMenu = true }) { Text("🎨", fontSize = 20.sp) }
+                IconButton({ colorMenu = true }) {
+                        Box(Modifier.size(22.dp).clip(CircleShape)
+                            .background(noteColor(color, dark) ?: cs.surface)
+                            .border(1.5.dp, cs.outline, CircleShape))
+                    }
                 DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
                     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         swatches.chunked(5).forEach { rowItems ->
@@ -741,7 +828,8 @@ fun NoteEditorScreen(note: Note, categories: List<Category>, dark: Boolean, onCl
             if (categories.isNotEmpty()) Box {
                 TextButton({ catMenu = true }) {
                     val cn = categories.firstOrNull { it.id == catId }?.name
-                    Text(if (cn != null) "🏷 $cn" else "🏷", fontSize = 16.sp, color = cs.onSurface)
+                    if (cn != null) Text(cn, fontSize = 16.sp, color = cs.onSurface)
+                    else Icon(AppIcons.List, "קטגוריה", Modifier.size(22.dp), tint = cs.onSurface)
                 }
                 DropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) {
                     DropdownMenuItem(text = { Text("ללא קטגוריה") }, onClick = { catId = 0; catMenu = false })
@@ -752,13 +840,13 @@ fun NoteEditorScreen(note: Note, categories: List<Category>, dark: Boolean, onCl
                 IconButton({ moreMenu = true }) { Icon(Icons.Default.MoreVert, "עוד") }
                 DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text(if (locked) "🔓 בטל נעילה" else "🔒 נעל פתק") },
+                        text = { Text(if (locked) "בטל נעילה" else "נעל פתק") },
                         onClick = {
                             moreMenu = false
                             if (locked) authenticate(ctx) { locked = false } else locked = true
                         }
                     )
-                    DropdownMenuItem(text = { Text(if (reader.state != 0) "⏹ עצור הקראה" else "🔊 הקרא את הפתק") }, onClick = {
+                    DropdownMenuItem(text = { Text(if (reader.state != 0) "עצור הקראה" else "הקרא את הפתק") }, onClick = {
                         moreMenu = false
                         if (reader.state != 0) reader.stop()
                         else web.value?.evaluateJavascript("NE.hasCaret()") { has ->
@@ -770,9 +858,9 @@ fun NoteEditorScreen(note: Note, categories: List<Category>, dark: Boolean, onCl
                         }
                     })
                     DropdownMenuItem(text = { Text("חיפוש בפתק") }, onClick = { moreMenu = false; finding = true })
-                    DropdownMenuItem(text = { Text("📋 קטעי טקסט") }, onClick = { moreMenu = false; snipDlg = true })
-                    DropdownMenuItem(text = { Text("🔗 קישור למסמך") }, onClick = { moreMenu = false; linkDlg = true })
-                    DropdownMenuItem(text = { Text("📄 ייצוא ל-PDF") }, onClick = {
+                    DropdownMenuItem(text = { Text("קטעי טקסט") }, onClick = { moreMenu = false; snipDlg = true })
+                    DropdownMenuItem(text = { Text("קישור למסמך") }, onClick = { moreMenu = false; linkDlg = true })
+                    DropdownMenuItem(text = { Text("ייצוא ל-PDF") }, onClick = {
                         moreMenu = false
                         web.value?.let { w ->
                             val nm = Docs.clean(title.ifBlank { plain.lineSequence().firstOrNull().orEmpty().take(30) }.ifBlank { "פתק" })
@@ -785,7 +873,7 @@ fun NoteEditorScreen(note: Note, categories: List<Category>, dark: Boolean, onCl
                             }
                         }
                     })
-                    DropdownMenuItem(text = { Text("📝 ייצוא ל-Word") }, onClick = {
+                    DropdownMenuItem(text = { Text("ייצוא ל-Word") }, onClick = {
                         moreMenu = false
                         scope.launch {
                             if (!current().isBlank()) Notes.save(ctx, current())
@@ -852,9 +940,9 @@ fun NoteEditorScreen(note: Note, categories: List<Category>, dark: Boolean, onCl
                 findQ, { findQ = it; web.value?.findAllAsync(it) }, singleLine = true, placeholder = { Text("חיפוש בפתק") },
                 modifier = Modifier.weight(1f)
             )
-            TextButton({ web.value?.findNext(false) }) { Text("▲") }
-            TextButton({ web.value?.findNext(true) }) { Text("▼") }
-            TextButton({ finding = false; findQ = ""; web.value?.clearMatches() }) { Text("✕") }
+            IconButton({ web.value?.findNext(false) }) { Icon(Icons.Default.KeyboardArrowUp, "הקודם") }
+            IconButton({ web.value?.findNext(true) }) { Icon(Icons.Default.KeyboardArrowDown, "הבא") }
+            IconButton({ finding = false; findQ = ""; web.value?.clearMatches() }) { Icon(Icons.Default.Close, "סגור חיפוש") }
         }
         if (!full) TextField(
             title, { title = it }, singleLine = false, maxLines = 3,
