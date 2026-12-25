@@ -402,22 +402,32 @@ object Sync {
     fun showBigNote(c: Context) { prefs(c).edit().remove("hiddenBig").apply() }
 
     /** a fresh Supabase access token for "אנשי הקשר שלי" (its web version uses the same project and sign-in); null if not signed in */
+    @Volatile var tokenError = ""
     suspend fun accessToken(c: Context): Triple<String, String, String>? = withContext(Dispatchers.IO) { mutex.withLock {
         runCatching {
-            if (!configured(c)) return@withLock null
+            tokenError = ""
+            if (!configured(c)) { tokenError = "הסנכרון לענן לא מוגדר באפליקציה"; return@withLock null }
             val p = prefs(c)
             val base = p.getString("url", "")!!
             val key = p.getString("key", "")!!
             val refresh = Secure.get(p, "refresh")
-            val login = if (refresh.isNotBlank()) http("POST", "$base/auth/v1/token?grant_type=refresh_token",
-                mapOf("apikey" to key, "Content-Type" to "application/json"), JSONObject().put("refresh_token", refresh).toString())
-            else http("POST", "$base/auth/v1/token?grant_type=password", mapOf("apikey" to key, "Content-Type" to "application/json"),
-                JSONObject().put("email", p.getString("email", "")).put("password", Secure.get(p, "pass")).toString())
-            if (login.first !in 200..299) return@withLock null
+            val hdr = mapOf("apikey" to key, "Content-Type" to "application/json")
+            var viaRefresh = refresh.isNotBlank()
+            var login = if (viaRefresh) http("POST", "$base/auth/v1/token?grant_type=refresh_token", hdr, JSONObject().put("refresh_token", refresh).toString())
+                else Pair(0, "")
+            // a refresh token can be spent by another app that shares the account: fall back to the saved password
+            if (!viaRefresh || login.first !in 200..299) {
+                val pw = Secure.get(p, "pass")
+                if (pw.isNotBlank()) {
+                    viaRefresh = false
+                    login = http("POST", "$base/auth/v1/token?grant_type=password", hdr, JSONObject().put("email", p.getString("email", "")).put("password", pw).toString())
+                }
+            }
+            if (login.first !in 200..299) { tokenError = "ההתחברות ל-Supabase נכשלה (קוד ${login.first}) – היכנס מחדש בהגדרות סנכרון לענן"; return@withLock null }
             val lj = JSONObject(login.second)
-            if (refresh.isNotBlank()) lj.optString("refresh_token").takeIf { it.isNotBlank() }?.let { p.edit().putString("refresh", Secure.enc(it)).apply() }
+            lj.optString("refresh_token").takeIf { it.isNotBlank() }?.let { p.edit().putString("refresh", Secure.enc(it)).apply() }
             Triple(base, key, lj.getString("access_token"))
-        }.getOrNull()
+        }.getOrElse { tokenError = "שגיאת רשת בהתחברות: " + (it.message ?: "").take(80); null }
     } }
 
     suspend fun syncNow(c: Context): String = withContext(Dispatchers.IO) { mutex.withLock {

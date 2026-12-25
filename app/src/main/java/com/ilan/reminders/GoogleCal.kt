@@ -36,7 +36,7 @@ object GoogleCal {
     /** a Google access token (kept ~45 min) obtained through the Supabase edge function; null when not connected */
     private fun token(ctx: Context): String? {
         if (tokVal.isNotBlank() && System.currentTimeMillis() - tokAt < 45 * 60_000L) return tokVal
-        val (base, apikey, tok) = kotlinx.coroutines.runBlocking { Sync.accessToken(ctx) } ?: run { lastError = "לא מחובר ל-Supabase"; return null }
+        val (base, apikey, tok) = kotlinx.coroutines.runBlocking { Sync.accessToken(ctx) } ?: run { lastError = Sync.tokenError.ifBlank { "לא מחובר ל-Supabase" }; return null }
         val r = call("POST", "$base/functions/v1/google-auth", mapOf("apikey" to apikey, "Authorization" to "Bearer $tok", "Content-Type" to "application/json"), """{"action":"refresh"}""")
         if (r.first != 200) { lastError = "אין חיבור קבוע ל-Google (${r.first})"; return null }
         tokVal = JSONObject(r.second).getString("access_token"); tokAt = System.currentTimeMillis()
@@ -183,7 +183,7 @@ object GoogleCal {
         val key = "$from:$to:${names.sorted()}"
         if (key == cacheKey && System.currentTimeMillis() - cacheAt < 300_000) return@withContext cache
         runCatching {
-            val (base, apikey, tok) = Sync.accessToken(ctx) ?: run { lastError = "לא מחובר ל-Supabase"; return@withContext cache }
+            val (base, apikey, tok) = Sync.accessToken(ctx) ?: run { lastError = Sync.tokenError.ifBlank { "לא מחובר ל-Supabase" }; return@withContext cache }
             val r = call("POST", "$base/functions/v1/google-auth", mapOf("apikey" to apikey, "Authorization" to "Bearer $tok", "Content-Type" to "application/json"), """{"action":"refresh"}""")
             if (r.first != 200) { lastError = "אין חיבור קבוע ל-Google (${r.first})"; return@withContext cache }
             val g = mapOf("Authorization" to "Bearer " + JSONObject(r.second).getString("access_token"))
