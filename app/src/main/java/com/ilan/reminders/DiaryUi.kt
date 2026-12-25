@@ -768,7 +768,7 @@ private fun EvLine(e: Ev, z: ZoneId, size: TextUnit, showTime: Boolean = true, c
     val col = if (DS.evText != 0) Color(DS.evText) else evColor(e)
     val hol = e.calId in holidayCals
     val sz = if (hol) size * 0.85f else size
-    val txt = (if (showTime && !e.allDay) "${hm(e.startTime(z))} " else "") + e.title + (if (e.repeat) " ⇄" else "")
+    val txt = (if (showTime && !e.allDay) "${hm(e.startTime(z))} " else "") + e.title + (if (e.repeat) " ⇄" else "") + (if (e.att) " 📎" else "")
     if (e.allDay) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp).clip(RoundedCornerShape(3.dp)).background(col.copy(alpha = if (hol) 0.10f else 0.30f)).clickable(onClick = onClick).padding(horizontal = 4.dp)) {
             Text(txt, fontSize = sz, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, color = if (hol) Color(0xFF6B7080) else INK)
@@ -1239,7 +1239,7 @@ private fun DayView(date: LocalDate, all: List<Ev>, z: ZoneId, today: LocalDate,
                                     .clickable { onEvent(s.e) }.padding(horizontal = 5.dp, vertical = 2.dp)
                             ) {
                                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                                    Text("${hm(s.e.startTime(z))}–${hm(s.e.endTime(z))} ${s.e.title}" + if (s.e.repeat) " ⇄" else "", fontSize = 16.sp, color = Color.White, maxLines = if (h > 44.dp) 4 else 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${hm(s.e.startTime(z))}–${hm(s.e.endTime(z))} ${s.e.title}" + (if (s.e.repeat) " ⇄" else "") + (if (s.e.att) " 📎" else ""), fontSize = 16.sp, color = Color.White, maxLines = if (h > 44.dp) 4 else 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
