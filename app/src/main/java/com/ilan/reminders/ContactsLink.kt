@@ -18,7 +18,7 @@ import org.json.JSONObject
 class OpenTasksProvider : ContentProvider() {
     private companion object {
         /** SHA-256 of the signing certificate of com.ilan.contacts */
-        const val CONTACTS_CERT = "650659449FB89ED38E93E2518ECE52AC57DE894A1D12A917CC0C62EF67670133"
+        const val CONTACTS_CERT = "DBC1FE549971E0B4C1FCD67480B84B7D7A68E1B1A9A6FE053AE69CA1D791E0CD"
     }
     override fun onCreate() = true
     override fun getType(uri: Uri): String? = null

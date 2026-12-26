@@ -12,10 +12,14 @@ android {
     }
     signingConfigs {
         getByName("debug") {
-            storeFile = file("../app/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // private signing key, given by the CI from GitHub secrets (never stored in the repository).
+            // Without it (local builds) Android's own per-computer debug key is used.
+            System.getenv("ILAN_KEYSTORE")?.let { ks ->
+                storeFile = file(ks)
+                storePassword = System.getenv("ILAN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ILAN_KEY_ALIAS") ?: "ilanapps"
+                keyPassword = System.getenv("ILAN_KEYSTORE_PASSWORD")
+            }
         }
     }
     buildTypes { debug { signingConfig = signingConfigs.getByName("debug") } }

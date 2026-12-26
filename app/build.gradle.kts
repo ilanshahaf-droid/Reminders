@@ -13,8 +13,8 @@ android {
         applicationId = "com.ilan.reminders"
         minSdk = 26
         targetSdk = 34
-        versionCode = 290
-        versionName = "290"
+        versionCode = 291
+        versionName = "291"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // on-device voice transcription (whisper.cpp): 64-bit phones only, always optimized (a debug build of it would be ~20x slower)
         externalNativeBuild {
@@ -35,10 +35,14 @@ android {
     // Fixed keystore so every CI build has the same signature (updates install over the old version, data kept)
     signingConfigs {
         getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+            // private signing key, given by the CI from GitHub secrets (never stored in the repository).
+            // Without it (local builds) Android's own per-computer debug key is used.
+            System.getenv("ILAN_KEYSTORE")?.let { ks ->
+                storeFile = file(ks)
+                storePassword = System.getenv("ILAN_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ILAN_KEY_ALIAS") ?: "ilanapps"
+                keyPassword = System.getenv("ILAN_KEYSTORE_PASSWORD")
+            }
         }
     }
 
