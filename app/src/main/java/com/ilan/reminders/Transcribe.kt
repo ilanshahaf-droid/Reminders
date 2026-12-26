@@ -302,7 +302,12 @@ object Transcripts {
     /** a call recording sent from "אנשי הקשר שלי": hand the transcript back so it is saved as that call's summary */
     fun sendBack(c: Context, item: Item) {
         if (item.reply.isEmpty() || item.text.isBlank()) return
-        runCatching {
+        // through "אנשי הקשר שלי"'s provider, which checks that the caller is this app (an open broadcast could be faked)
+        val ok = runCatching {
+            c.contentResolver.call(Uri.parse("content://com.ilan.contacts.info"), "transcript", null,
+                android.os.Bundle().apply { putString("key", item.reply); putString("text", item.text) })?.getBoolean("ok") == true
+        }.getOrDefault(false)
+        if (!ok) runCatching {      // an older "אנשי הקשר שלי" still listens for the broadcast
             c.sendBroadcast(android.content.Intent("com.ilan.contacts.TRANSCRIPT").setPackage("com.ilan.contacts")
                 .putExtra("key", item.reply).putExtra("text", item.text))
         }
