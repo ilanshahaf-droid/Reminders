@@ -555,6 +555,7 @@ fun OffersScreen(focus: String?, cals: List<Cal>, onNew: () -> Unit, onClose: ()
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OfferCard(o: Offer, focused: Boolean, onEdit: () -> Unit, onConfirm: (OfferSlot) -> Unit, onReleaseSlot: (OfferSlot) -> Unit, onExtend: () -> Unit, onResend: () -> Unit, onRelease: () -> Unit) {
     val expired = o.expired()
@@ -577,12 +578,11 @@ private fun OfferCard(o: Offer, focused: Boolean, onEdit: () -> Unit, onConfirm:
                     if (o.slots.size > 1) IconButton({ onReleaseSlot(s) }, Modifier.size(36.dp)) { Icon(Icons.Default.Close, "שחרור המועד", Modifier.size(18.dp), tint = Color.Gray) }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onEdit) { Text("✏️ עריכה") }
-                TextButton(onResend) { Text("📤 שליחה שוב") }
-                TextButton(onExtend) { Text("⏱ +יום") }
-                Spacer(Modifier.weight(1f))
-                TextButton(onRelease) { Text("שחרור הכול", color = WARN) }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                TextButton(onEdit, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("✏️ עריכה", maxLines = 1, softWrap = false) }
+                TextButton(onResend, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("📤 שליחה שוב", maxLines = 1, softWrap = false) }
+                TextButton(onExtend, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("⏱ +יום", maxLines = 1, softWrap = false) }
+                TextButton(onRelease, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("שחרור הכול", color = WARN, maxLines = 1, softWrap = false) }
             }
         }
     }
