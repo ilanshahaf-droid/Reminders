@@ -429,6 +429,16 @@ fun OffersScreen(focus: String?, cals: List<Cal>, onNew: () -> Unit, onClose: ()
                     if (o.slots.size > 1) Text("שאר ${o.slots.size - 1} המועדים שהצעת ישתחררו ביומן.", fontSize = 13.sp)
                     OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("כותרת הפגישה") }, singleLine = true)
                     Text("יומן: " + (cals.firstOrNull { it.id == o.calId }?.name ?: ""), fontSize = 12.sp, color = Color.Gray)
+                    OutlinedButton({
+                        // confirm this time, then open the event in the full editor (place, guests, reminders, description ...)
+                        val t = title; confirmAsk = null
+                        scope.launch {
+                            val ok = withContext(Dispatchers.IO) { Offers.confirm(ctx, o, s, t) }
+                            Toast.makeText(ctx, if (ok) "הפגישה נקבעה – אפשר לערוך את פרטיה" else "לא הצלחתי לעדכן את היומן", Toast.LENGTH_SHORT).show()
+                            changed()
+                            if (ok) { PendingOpen.evBegin = s.begin; PendingOpen.editEvId = s.evId; onClose() }
+                        }
+                    }, Modifier.fillMaxWidth()) { Text("קביעה ועריכת פרטי האירוע…") }
                 }
             },
             confirmButton = {

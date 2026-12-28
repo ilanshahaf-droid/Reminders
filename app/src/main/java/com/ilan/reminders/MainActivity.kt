@@ -199,6 +199,7 @@ private fun takeEvent(c: Context, i: Intent) {
 object PendingOpen {
     var evId by mutableStateOf<Long?>(null)
     var evBegin by mutableStateOf(0L)
+    var editEvId by mutableStateOf<Long?>(null)     // meeting offer confirmed with "edit details": open that event straight in the full editor
     var file by mutableStateOf<java.io.File?>(null)
     var noteId by mutableStateOf<Long?>(null)
     var task by mutableStateOf<Task?>(null)

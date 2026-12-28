@@ -285,6 +285,16 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
         val n = when (pager.currentPage) { 2 -> date.plusDays(dir.toLong()); 1 -> date.plusWeeks(dir.toLong()); else -> date.plusMonths(dir.toLong()) }
         dayNum = n.toEpochDay()
     }
+    val pendEdit = PendingOpen.editEvId
+    LaunchedEffect(pendEdit) {
+        if (pendEdit == null) return@LaunchedEffect
+        val b = PendingOpen.evBegin
+        PendingOpen.editEvId = null
+        dayNum = java.time.Instant.ofEpochMilli(b).atZone(zone).toLocalDate().toEpochDay()
+        var waited = 0
+        while (waited < 4000 && events.none { it.id == pendEdit }) { kotlinx.coroutines.delay(100); waited += 100 }
+        events.firstOrNull { it.id == pendEdit }?.let { e -> offersOpen = null; editing = EditTarget(e, e.days(zone).first, null) }
+    }
     val pend = PendingOpen.evId
     LaunchedEffect(pend, PendingOpen.evBegin) {
         if (pend == null) return@LaunchedEffect
