@@ -77,6 +77,8 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
     }
     var calMenu by remember { mutableStateOf(false) }
     var dur by remember { mutableStateOf(Offers.dur(ctx)) }
+    var durDlg by remember { mutableStateOf(false) }
+    var durText by remember { mutableStateOf("") }
     var from by remember { mutableStateOf(Offers.winFrom(ctx)) }
     var to by remember { mutableStateOf(Offers.winTo(ctx)) }
     var firstDay by remember { mutableStateOf(maxOf(startDate, LocalDate.now())) }
@@ -157,9 +159,26 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                     }
                 }
                 Text("משך הפגישה", fontWeight = FontWeight.Bold, color = OINK)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(30, 45, 60, 90).forEach { m -> FilterChip(dur == m, { dur = m; chosen.clear() }, { Text(if (m < 60) "$m דק׳" else if (m == 60) "שעה" else "שעה וחצי") }) }
+                    val isCustomDur = dur !in listOf(30, 45, 60, 90)
+                    FilterChip(isCustomDur, { durText = dur.toString(); durDlg = true }, { Text(if (isCustomDur) (if (dur % 60 == 0) "${dur / 60} שעות" else if (dur > 60) "${dur / 60}:${"%02d".format(dur % 60)} שע׳" else "$dur דק׳") + " ✎" else "אחר…") })
                 }
+                if (durDlg) AlertDialog(
+                    onDismissRequest = { durDlg = false }, title = { Text("משך פגישה מותאם") },
+                    text = {
+                        Column {
+                            OutlinedTextField(durText, { v -> durText = v.filter { it.isDigit() }.take(3) }, singleLine = true, label = { Text("משך בדקות") },
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                            Text("בין 5 ל-480 דקות (למשל 20, 75, 120)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    },
+                    confirmButton = { TextButton({
+                        val v = durText.toIntOrNull()
+                        if (v != null && v in 5..480) { dur = v; chosen.clear(); durDlg = false }
+                    }) { Text("אישור") } },
+                    dismissButton = { TextButton({ durDlg = false }) { Text("ביטול") } }
+                )
                 // ---- times ----
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("מועדים להציע", fontWeight = FontWeight.Bold, color = OINK, modifier = Modifier.weight(1f))
