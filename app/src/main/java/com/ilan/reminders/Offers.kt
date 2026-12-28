@@ -167,15 +167,31 @@ object Offers {
         return true
     }
 
-    /** edit the details of an open offer: every held slot gets the new text (title shown on the hold, and the hidden offer marker) */
-    fun update(c: Context, o: Offer, name: String, phone: String, title: String): Boolean {
-        var ok = false
-        o.slots.forEach { s ->
+    /** edit an open offer: details, expiry and the held times (moved, removed or added). [slots]: evId (-1 = new hold), begin, end */
+    fun applyEdit(c: Context, o: Offer, name: String, phone: String, title: String, expiry: Long, slots: List<Triple<Long, Long, Long>>): Boolean {
+        if (slots.isEmpty()) return false
+        val ttl = PREFIX + listOf(name.trim(), title.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
+        val d = desc(o.id, name, phone, expiry, title)
+        val keep = slots.map { it.first }.toSet()
+        o.slots.filter { it.evId !in keep }.forEach { del(c, it.evId) }
+        var ok = true
+        slots.sortedBy { it.second }.forEach { (ev, b, e) ->
             val v = ContentValues()
-            v.put(CalendarContract.Events.TITLE, PREFIX + listOf(name.trim(), title.trim()).filter { it.isNotEmpty() }.joinToString(" · "))
-            v.put(CalendarContract.Events.DESCRIPTION, desc(o.id, name, phone, o.expiry, title))
-            if (runCatching { c.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, s.evId), v, null, null) > 0 }.getOrDefault(false)) ok = true
+            v.put(CalendarContract.Events.TITLE, ttl)
+            v.put(CalendarContract.Events.DESCRIPTION, d)
+            v.put(CalendarContract.Events.DTSTART, b)
+            v.put(CalendarContract.Events.DTEND, e)
+            if (ev > 0) {
+                if (!runCatching { c.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, ev), v, null, null) > 0 }.getOrDefault(false)) ok = false
+            } else {
+                v.put(CalendarContract.Events.CALENDAR_ID, o.calId)
+                v.put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().id)
+                v.put(CalendarContract.Events.AVAILABILITY, CalendarContract.Events.AVAILABILITY_TENTATIVE)
+                v.put(CalendarContract.Events.HAS_ALARM, 0)
+                if (runCatching { c.contentResolver.insert(CalendarContract.Events.CONTENT_URI, v) }.getOrNull() == null) ok = false
+            }
         }
+        if (expiry != o.expiry) runCatching { schedule(c, o.id, expiry) }
         return ok
     }
 

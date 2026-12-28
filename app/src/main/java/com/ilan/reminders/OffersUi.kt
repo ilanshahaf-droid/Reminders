@@ -437,21 +437,65 @@ fun OffersScreen(focus: String?, cals: List<Cal>, onNew: () -> Unit, onClose: ()
         var en by remember(o.id) { mutableStateOf(if (o.name == o.title) "" else o.name) }
         var ep by remember(o.id) { mutableStateOf(o.phone) }
         var et by remember(o.id) { mutableStateOf(o.title) }
+        var eExp by remember(o.id) { mutableStateOf(o.expiry) }
+        val eSlots = remember(o.id) { mutableStateListOf<Triple<Long, Long, Long>>().also { l -> o.slots.sortedBy { it.begin }.forEach { l.add(Triple(it.evId, it.begin, it.end)) } } }
+        val zn = ZoneId.systemDefault()
+        fun pickDay(cur: Long, then: (Long) -> Unit) {
+            val d = java.time.Instant.ofEpochMilli(cur).atZone(zn).toLocalDate()
+            DatePickerDialog(ctx, { _, y, mo, dd -> then(ms(LocalDate.of(y, mo + 1, dd), java.time.Instant.ofEpochMilli(cur).atZone(zn).toLocalTime())) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+        }
+        fun pickTime(cur: Long, then: (Long) -> Unit) {
+            val z = java.time.Instant.ofEpochMilli(cur).atZone(zn)
+            TimePickerDialog(ctx, { _, h, mi -> then(ms(z.toLocalDate(), LocalTime.of(h, mi))) }, z.hour, z.minute, true).show()
+        }
+        fun tm(x: Long) = java.time.Instant.ofEpochMilli(x).atZone(zn).let { "%02d:%02d".format(it.hour, it.minute) }
         AlertDialog(
             onDismissRequest = { editAsk = null }, title = { Text("עריכת הצעה") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(et, { et = it }, Modifier.fillMaxWidth(), label = { Text("כותרת הפגישה (חובה)") }, singleLine = true, isError = et.isBlank())
                     OutlinedTextField(en, { en = it }, Modifier.fillMaxWidth(), label = { Text("למי (שם) (רשות)") }, singleLine = true)
                     OutlinedTextField(ep, { ep = it }, Modifier.fillMaxWidth(), label = { Text("טלפון לוואטסאפ (רשות)") }, singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
-                    Text("המועדים והתוקף נשארים. כדי לשנות מועד: שחרר אותו (✕) והצע חדש.", fontSize = 12.sp, color = Color.Gray)
+                    Text("מועדים מוצעים", fontWeight = FontWeight.Bold, color = OINK)
+                    eSlots.forEachIndexed { i, (ev, b, e) ->
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(SOFT).padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedButton({ pickDay(b) { nb -> val len = e - b; eSlots[i] = Triple(ev, nb, nb + len) } }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text(Offers.dayText(b), fontSize = 13.sp, maxLines = 1) }
+                                if (eSlots.size > 1) IconButton({ eSlots.removeAt(i) }, Modifier.size(36.dp)) { Icon(Icons.Default.Close, "הסרת המועד", Modifier.size(18.dp), tint = Color.Gray) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton({ pickTime(b) { nb -> val len = e - b; eSlots[i] = Triple(ev, nb, nb + len) } }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text("התחלה " + tm(b), fontSize = 13.sp) }
+                                OutlinedButton({ pickTime(e) { ne -> if (ne > b) eSlots[i] = Triple(ev, b, ne) else Toast.makeText(ctx, "הסיום חייב להיות אחרי ההתחלה", Toast.LENGTH_SHORT).show() } }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text("סיום " + tm(e), fontSize = 13.sp) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(30, 45, 60, 90).forEach { m -> TextButton({ eSlots[i] = Triple(ev, b, b + m * 60_000L) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                    Text(if (m < 60) "$m דק׳" else if (m == 60) "שעה" else "שעה וחצי", fontSize = 12.sp, fontWeight = if ((e - b) / 60_000L == m.toLong()) FontWeight.Bold else FontWeight.Normal) } }
+                            }
+                        }
+                    }
+                    OutlinedButton({
+                        val last = eSlots.maxByOrNull { it.second }!!
+                        val nb = last.second + 86_400_000L
+                        eSlots.add(Triple(-1L, nb, nb + (last.third - last.second)))
+                    }, Modifier.fillMaxWidth()) { Text("＋ הוספת מועד") }
+                    Text("תוקף ההצעה", fontWeight = FontWeight.Bold, color = OINK)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton({
+                            val base = if (eExp > 0) eExp else System.currentTimeMillis() + 86_400_000L
+                            pickDay(base) { d -> pickTime(d) { t -> eExp = t } }
+                        }, Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 6.dp)) { Text(if (eExp > 0) "עד " + Offers.expiryText(eExp) else "ללא תוקף – בחר/י", fontSize = 13.sp) }
+                        if (eExp > 0) TextButton({ eExp = 0L }) { Text("ללא תוקף") }
+                    }
                 }
             },
             confirmButton = { TextButton({
-                val n = en.trim(); val ph = ep.trim(); val t = et.trim(); editAsk = null
-                io { Offers.update(ctx, o, n, ph, t) }
-                Toast.makeText(ctx, "ההצעה עודכנה", Toast.LENGTH_SHORT).show()
+                val n = en.trim(); val ph = ep.trim(); val t = et.trim(); val sl = eSlots.toList(); val ex = eExp; editAsk = null
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { Offers.applyEdit(ctx, o, n, ph, t, ex, sl) }
+                    Toast.makeText(ctx, if (ok) "ההצעה עודכנה" else "חלק מהשינויים לא נשמרו ביומן", Toast.LENGTH_SHORT).show()
+                    changed()
+                }
             }, enabled = et.isNotBlank()) { Text("שמירה") } },
             dismissButton = { TextButton({ editAsk = null }) { Text("ביטול") } }
         )
