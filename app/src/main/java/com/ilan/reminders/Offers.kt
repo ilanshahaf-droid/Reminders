@@ -99,7 +99,7 @@ object Offers {
                 slots.getOrPut(id) { ArrayList() }.add(OfferSlot(q.getLong(0), q.getLong(2), q.getLong(3)))
             }
         }
-        rows.map { (id, cal, a) -> Offer(id, a[0], a[1], a[2].toLongOrNull() ?: 0L, cal, slots[id].orEmpty(), a[3]) }
+        rows.map { (id, cal, a) -> Offer(id, a[0].ifBlank { a[3].ifBlank { "ללא שם" } }, a[1], a[2].toLongOrNull() ?: 0L, cal, slots[id].orEmpty(), a[3]) }
             .sortedBy { it.slots.minOf { s -> s.begin } }
     }.getOrDefault(emptyList())
 
@@ -125,7 +125,7 @@ object Offers {
         slots.sortedBy { it.first }.forEach { (b, e) ->
             val v = ContentValues()
             v.put(CalendarContract.Events.CALENDAR_ID, calId)
-            v.put(CalendarContract.Events.TITLE, PREFIX + name.trim() + (if (title.isNotBlank()) " · " + title.trim() else ""))
+            v.put(CalendarContract.Events.TITLE, PREFIX + listOf(name.trim(), title.trim()).filter { it.isNotEmpty() }.joinToString(" · "))
             v.put(CalendarContract.Events.DESCRIPTION, desc(id, name, phone, expiry, title))
             v.put(CalendarContract.Events.DTSTART, b)
             v.put(CalendarContract.Events.DTEND, e)
@@ -165,6 +165,18 @@ object Offers {
         done(c, o.id)
         googleSettle(c, o.id, keepBegin = slot.begin, title = v.getAsString(CalendarContract.Events.TITLE), desc = v.getAsString(CalendarContract.Events.DESCRIPTION).orEmpty())
         return true
+    }
+
+    /** edit the details of an open offer: every held slot gets the new text (title shown on the hold, and the hidden offer marker) */
+    fun update(c: Context, o: Offer, name: String, phone: String, title: String): Boolean {
+        var ok = false
+        o.slots.forEach { s ->
+            val v = ContentValues()
+            v.put(CalendarContract.Events.TITLE, PREFIX + listOf(name.trim(), title.trim()).filter { it.isNotEmpty() }.joinToString(" · "))
+            v.put(CalendarContract.Events.DESCRIPTION, desc(o.id, name, phone, o.expiry, title))
+            if (runCatching { c.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, s.evId), v, null, null) > 0 }.getOrDefault(false)) ok = true
+        }
+        return ok
     }
 
     fun release(c: Context, o: Offer) { o.slots.forEach { del(c, it.evId) }; done(c, o.id); googleSettle(c, o.id) }

@@ -51,6 +51,11 @@ private val SOFT = Color(0xFFF3F0FA)
 private val DAY_FULL_O = listOf("ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת")
 
 private fun ms(d: LocalDate, t: LocalTime) = d.atTime(t).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+private fun durLabel(m: Int): String = when {
+    m < 60 -> "$m דק׳"
+    m % 60 == 0 -> if (m == 60) "שעה" else "${m / 60} שעות"
+    else -> "${m / 60} שע׳ ${m % 60} דק׳"
+}
 private fun hhmm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 
 private val TITLES = setOf("ד\"ר", "ד״ר", "דר", "דר'", "dr", "dr.", "הרב", "רב", "מר", "גב'", "גב׳", "גברת", "פרופ'", "פרופ׳", "פרופסור", "עו\"ד", "עו״ד")
@@ -61,6 +66,7 @@ fun firstName(full: String): String {
 }
 
 /** full-screen form: choose times, who, how long the hold lasts, then send the WhatsApp message and hold the times */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: LocalDate, onClose: () -> Unit, onDone: () -> Unit) {
     val ctx = LocalContext.current
@@ -78,7 +84,8 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
     var calMenu by remember { mutableStateOf(false) }
     var dur by remember { mutableStateOf(Offers.dur(ctx)) }
     var durDlg by remember { mutableStateOf(false) }
-    var durText by remember { mutableStateOf("") }
+    var durH by remember { mutableStateOf("0") }
+    var durM by remember { mutableStateOf("0") }
     var from by remember { mutableStateOf(Offers.winFrom(ctx)) }
     var to by remember { mutableStateOf(Offers.winTo(ctx)) }
     var firstDay by remember { mutableStateOf(maxOf(startDate, LocalDate.now())) }
@@ -137,9 +144,12 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                 Text("הצעת פגישה", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // ---- who ----
+                // ---- title (required) ----
+                OutlinedTextField(mtitle, { mtitle = it }, Modifier.fillMaxWidth(), label = { Text("כותרת הפגישה (חובה)") }, singleLine = true, isError = mtitle.isBlank(),
+                    supportingText = { Text("תופיע בשעות החסומות וכשם הפגישה אחרי האישור", fontSize = 12.sp) })
+                // ---- who (optional) ----
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, Modifier.weight(1f), label = { Text("למי (שם)") }, singleLine = true)
+                    OutlinedTextField(name, { name = it }, Modifier.weight(1f), label = { Text("למי (שם) (רשות)") }, singleLine = true)
                     OutlinedButton({
                         runCatching { contactPick.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
                     }, contentPadding = PaddingValues(horizontal = 10.dp)) { Text("👤 אנשי קשר") }
@@ -147,8 +157,6 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                 OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("טלפון לוואטסאפ (רשות)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     supportingText = { Text("בלי מספר: וואטסאפ ייפתח ותבחר/י צ'אט בעצמך", fontSize = 12.sp) })
-                OutlinedTextField(mtitle, { mtitle = it }, Modifier.fillMaxWidth(), label = { Text("כותרת הפגישה (רשות)") }, singleLine = true,
-                    supportingText = { Text("תופיע בשעות החסומות וכשם הפגישה אחרי האישור", fontSize = 12.sp) })
                 // ---- calendar + length ----
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) {
@@ -159,23 +167,28 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                     }
                 }
                 Text("משך הפגישה", fontWeight = FontWeight.Bold, color = OINK)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(30, 45, 60, 90).forEach { m -> FilterChip(dur == m, { dur = m; chosen.clear() }, { Text(if (m < 60) "$m דק׳" else if (m == 60) "שעה" else "שעה וחצי") }) }
                     val isCustomDur = dur !in listOf(30, 45, 60, 90)
-                    FilterChip(isCustomDur, { durText = dur.toString(); durDlg = true }, { Text(if (isCustomDur) (if (dur % 60 == 0) "${dur / 60} שעות" else if (dur > 60) "${dur / 60}:${"%02d".format(dur % 60)} שע׳" else "$dur דק׳") + " ✎" else "אחר…") })
+                    FilterChip(isCustomDur, { durH = (dur / 60).toString(); durM = (dur % 60).toString(); durDlg = true }, { Text(if (isCustomDur) durLabel(dur) + " ✎" else "אחר…") })
                 }
                 if (durDlg) AlertDialog(
                     onDismissRequest = { durDlg = false }, title = { Text("משך פגישה מותאם") },
                     text = {
-                        Column {
-                            OutlinedTextField(durText, { v -> durText = v.filter { it.isDigit() }.take(3) }, singleLine = true, label = { Text("משך בדקות") },
-                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
-                            Text("בין 5 ל-480 דקות (למשל 20, 75, 120)", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(durH, { v -> durH = v.filter { it.isDigit() }.take(2) }, Modifier.weight(1f), singleLine = true, label = { Text("שעות") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                                OutlinedTextField(durM, { v -> durM = v.filter { it.isDigit() }.take(3) }, Modifier.weight(1f), singleLine = true, label = { Text("דקות") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                            }
+                            val tot = (durH.toIntOrNull() ?: 0) * 60 + (durM.toIntOrNull() ?: 0)
+                            Text(if (tot in 5..720) "סה״כ: " + durLabel(tot) else "בין 5 דקות ל-12 שעות", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
                     confirmButton = { TextButton({
-                        val v = durText.toIntOrNull()
-                        if (v != null && v in 5..480) { dur = v; chosen.clear(); durDlg = false }
+                        val v = (durH.toIntOrNull() ?: 0) * 60 + (durM.toIntOrNull() ?: 0)
+                        if (v in 5..720) { dur = v; chosen.clear(); durDlg = false }
                     }) { Text("אישור") } },
                     dismissButton = { TextButton({ durDlg = false }) { Text("ביטול") } }
                 )
@@ -276,16 +289,16 @@ fun OfferEditor(cals: List<Cal>, visible: Set<Long>, defCal: Long, startDate: Lo
                         busy = true
                         scope.launch {
                             Offers.setCal(ctx, calId); Offers.setDur(ctx, dur)
-                            val id = withContext(Dispatchers.IO) { Offers.create(ctx, name.ifBlank { "ללא שם" }, phone, calId, chosen.toList(), expiry, mtitle) }
+                            val id = withContext(Dispatchers.IO) { Offers.create(ctx, name.trim(), phone, calId, chosen.toList(), expiry, mtitle.trim()) }
                             busy = false
                             if (id == null) { Toast.makeText(ctx, "לא הצלחתי לחסום את השעות ביומן", Toast.LENGTH_LONG).show(); return@launch }
                             savedId = id; sendAsk = true
                         }
                     },
                     Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp).height(52.dp),
-                    enabled = !busy && chosen.isNotEmpty() && name.isNotBlank(),
+                    enabled = !busy && chosen.isNotEmpty() && mtitle.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366))
-                ) { Text(if (chosen.isEmpty()) "בחר/י לפחות מועד אחד" else if (name.isBlank()) "כתוב/י למי ההצעה" else "שמירת ההצעה וחסימת ${chosen.size} מועדים", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(if (chosen.isEmpty()) "בחר/י לפחות מועד אחד" else if (mtitle.isBlank()) "כתוב/י כותרת לפגישה" else "שמירת ההצעה וחסימת ${chosen.size} מועדים", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -375,6 +388,7 @@ fun OffersScreen(focus: String?, cals: List<Cal>, onNew: () -> Unit, onClose: ()
     var offers by remember { mutableStateOf<List<Offer>?>(null) }
     LaunchedEffect(tick) { offers = withContext(Dispatchers.IO) { Offers.load(ctx) } }
     var confirmAsk by remember { mutableStateOf<Pair<Offer, OfferSlot>?>(null) }
+    var editAsk by remember { mutableStateOf<Offer?>(null) }
     var releaseAsk by remember { mutableStateOf<Offer?>(null) }
     var pasted by remember { mutableStateOf<List<Pair<Offer, OfferSlot>>?>(null) }
     fun changed() { tick++; onChanged() }
@@ -411,12 +425,36 @@ fun OffersScreen(focus: String?, cals: List<Cal>, onNew: () -> Unit, onClose: ()
                     else -> list.forEach { o -> OfferCard(o, o.id == focus,
                         onConfirm = { s -> confirmAsk = o to s },
                         onReleaseSlot = { s -> io { Offers.releaseSlot(ctx, o, s) } },
+                        onEdit = { editAsk = o },
                         onExtend = { io { Offers.extend(ctx, o, 24) }; Toast.makeText(ctx, "התוקף הוארך ביום", Toast.LENGTH_SHORT).show() },
-                        onResend = { Offers.sendWhatsApp(ctx, o.phone, Offers.buildMessage(Offers.template(ctx), o.name, o.slots.map { it.begin to it.end }, o.expiry)) },
+                        onResend = { Offers.sendWhatsApp(ctx, o.phone, Offers.buildMessage(Offers.template(ctx), if (o.name == o.title) "" else o.name, o.slots.map { it.begin to it.end }, o.expiry)) },
                         onRelease = { releaseAsk = o }) }
                 }
             }
         }
+    }
+    editAsk?.let { o ->
+        var en by remember(o.id) { mutableStateOf(if (o.name == o.title) "" else o.name) }
+        var ep by remember(o.id) { mutableStateOf(o.phone) }
+        var et by remember(o.id) { mutableStateOf(o.title) }
+        AlertDialog(
+            onDismissRequest = { editAsk = null }, title = { Text("עריכת הצעה") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(et, { et = it }, Modifier.fillMaxWidth(), label = { Text("כותרת הפגישה (חובה)") }, singleLine = true, isError = et.isBlank())
+                    OutlinedTextField(en, { en = it }, Modifier.fillMaxWidth(), label = { Text("למי (שם) (רשות)") }, singleLine = true)
+                    OutlinedTextField(ep, { ep = it }, Modifier.fillMaxWidth(), label = { Text("טלפון לוואטסאפ (רשות)") }, singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone))
+                    Text("המועדים והתוקף נשארים. כדי לשנות מועד: שחרר אותו (✕) והצע חדש.", fontSize = 12.sp, color = Color.Gray)
+                }
+            },
+            confirmButton = { TextButton({
+                val n = en.trim(); val ph = ep.trim(); val t = et.trim(); editAsk = null
+                io { Offers.update(ctx, o, n, ph, t) }
+                Toast.makeText(ctx, "ההצעה עודכנה", Toast.LENGTH_SHORT).show()
+            }, enabled = et.isNotBlank()) { Text("שמירה") } },
+            dismissButton = { TextButton({ editAsk = null }) { Text("ביטול") } }
+        )
     }
     confirmAsk?.let { (o, s) ->
         var title by remember(o.id, s.evId) { mutableStateOf(o.title.ifBlank { Offers.eventTitle(ctx, o.name) }) }
@@ -474,7 +512,7 @@ fun OffersScreen(focus: String?, cals: List<Cal>, onNew: () -> Unit, onClose: ()
 }
 
 @Composable
-private fun OfferCard(o: Offer, focused: Boolean, onConfirm: (OfferSlot) -> Unit, onReleaseSlot: (OfferSlot) -> Unit, onExtend: () -> Unit, onResend: () -> Unit, onRelease: () -> Unit) {
+private fun OfferCard(o: Offer, focused: Boolean, onEdit: () -> Unit, onConfirm: (OfferSlot) -> Unit, onReleaseSlot: (OfferSlot) -> Unit, onExtend: () -> Unit, onResend: () -> Unit, onRelease: () -> Unit) {
     val expired = o.expired()
     Surface(shape = RoundedCornerShape(12.dp), color = Color.White, shadowElevation = 2.dp,
         border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) HOLD else Color(0xFFE3E0EC))) {
@@ -496,6 +534,7 @@ private fun OfferCard(o: Offer, focused: Boolean, onConfirm: (OfferSlot) -> Unit
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onEdit) { Text("✏️ עריכה") }
                 TextButton(onResend) { Text("📤 שליחה שוב") }
                 TextButton(onExtend) { Text("⏱ +יום") }
                 Spacer(Modifier.weight(1f))
