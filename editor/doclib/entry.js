@@ -384,14 +384,14 @@ async function tagRuns(b64) {
     pnames.add(name);
     const ps = xml.createElementNS(WNS, 'w:pStyle'); ps.setAttributeNS(WNS, 'w:val', name); pr.insertBefore(ps, pr.firstChild);
   }
-  if (!names.size && !pnames.size) return { ab: b64ToBytes(b64).buffer, map: [], pmap: [] };
+  if (!names.size && !pnames.size) return { ab: b64ToBytes(b64).buffer, map: [], pmap: [], docSz };
   let st = await sf.async('string');
   const add = Array.from(names).map(n => '<w:style w:type="character" w:customStyle="1" w:styleId="' + n + '"><w:name w:val="' + n + '"/></w:style>').join('') +
     Array.from(pnames).map(n => '<w:style w:type="paragraph" w:customStyle="1" w:styleId="' + n + '"><w:name w:val="' + n + '"/></w:style>').join('');
   st = st.replace('</w:styles>', add + '</w:styles>');
   zip.file('word/styles.xml', st);
   zip.file('word/document.xml', new XMLSerializer().serializeToString(xml));
-  return { ab: await zip.generateAsync({ type: 'arraybuffer' }), map: Array.from(names), pmap: Array.from(pnames) };
+  return { ab: await zip.generateAsync({ type: 'arraybuffer' }), map: Array.from(names), pmap: Array.from(pnames), docSz };
 }
 
 function applyRunStyles(html) {
@@ -401,7 +401,7 @@ function applyRunStyles(html) {
   doc.querySelectorAll('span[class^="dc_"]').forEach(sp => {
     const [, col, hl, sh, sz, fi] = sp.className.split('_');
     let css = '';
-    if (fi !== undefined && fi !== 'x' && FONTS[+fi]) css += 'font-family:' + FONTS[+fi] + ';';
+    if (fi !== undefined && fi !== 'x' && FONTS[+fi]) css += 'font-family:' + (/^ArialMT$/i.test(FONTS[+fi]) ? "'Times New Roman',Times,serif" : FONTS[+fi]) + ';';
     if (col !== 'x') css += 'color:#' + col + ';';
     if (hl !== 'x') css += 'background-color:#' + HL[hl] + ';';
     else if (sh !== 'x') css += 'background-color:#' + sh + ';';
@@ -456,6 +456,7 @@ async function docxToHtml(b64) {
     .concat(src.map.map(n => "r[style-name='" + n + "'] => span." + n)).concat((src.pmap || []).map(n => "p[style-name='" + n + "'] => p." + n + ':fresh'));
   const r = await mammoth.convertToHtml({ arrayBuffer: src.ab }, { styleMap, ignoreEmptyParagraphs: false });
   let html = applyRunStyles(r.value);
+  if (src.docSz) { const px = (parseInt(src.docSz, 10) / 1.5).toFixed(1); html = html.replace(/<p style="([^"]*)"><br><\/p>|<p><br><\/p>|<p style="([^"]*)"><\/p>|<p><\/p>/g, (m0, a1, a2) => { const st = a1 || a2 || ''; return /font-size/.test(st) ? m0 : '<p style="' + st + (st && !/;$/.test(st) ? ';' : '') + 'font-size:' + px + 'px;"><br></p>'; }); }
   try { html = await imageSizes(b64, html); } catch (e) {}
   try { return await tableLayout(b64, html); } catch (e) { return html; }
 }
