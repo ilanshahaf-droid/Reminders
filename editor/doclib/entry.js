@@ -376,7 +376,7 @@ async function tagRuns(b64) {
     const before = sp ? wattr(sp, 'before') : null, after = sp ? wattr(sp, 'after') : null, line = sp && (wattr(sp, 'lineRule') || 'auto') === 'auto' ? wattr(sp, 'line') : null;
     const num = v => v != null && /^-?\d+$/.test(v) ? v.replace('-', 'n') : 'x';
     const first = fl != null ? fl : (hg != null ? '-' + hg : null);
-    if (!jc && !num(start).replace('x', '') && !num(first).replace('x', '') && !num(before).replace('x', '') && !num(after).replace('x', '') && !num(line).replace('x', '')) continue;
+    if (!bidi && !jc && !num(start).replace('x', '') && !num(first).replace('x', '') && !num(before).replace('x', '') && !num(after).replace('x', '') && !num(line).replace('x', '')) continue;
     const name = 'dp_' + [jc || 'x', bidi ? '1' : '0', num(start), num(first), num(before), num(after), num(line)].join('_');
     pnames.add(name);
     const ps = xml.createElementNS(WNS, 'w:pStyle'); ps.setAttributeNS(WNS, 'w:val', name); pr.insertBefore(ps, pr.firstChild);
@@ -410,6 +410,7 @@ function applyRunStyles(html) {
     const v = x => x === 'x' ? null : parseInt(x.replace('n', '-'), 10);
     let css = '';
     const b = bidi === '1';
+    if (b) css += 'direction:rtl;unicode-bidi:isolate;';
     if (jc === 'center') css += 'text-align:center;'; else if (jc === 'both') css += 'text-align:justify;';
     else if (jc === 'start' || jc === 'left') css += 'text-align:' + (b ? 'right' : 'left') + ';';
     else if (jc === 'end' || jc === 'right') css += 'text-align:' + (b ? 'left' : 'right') + ';';
@@ -493,6 +494,21 @@ async function tableLayout(b64, html) {
   const xml = new DOMParser().parseFromString(await f.async('string'), 'application/xml');
   const body = xml.getElementsByTagNameNS(WNS, 'body')[0]; if (!body) return html;
   const tbls = kids(body, 'tbl');
+  const TSTY = {};
+  try {
+    const sf = zip.file('word/styles.xml');
+    if (sf) {
+      const sx = new DOMParser().parseFromString(await sf.async('string'), 'application/xml');
+      Array.from(sx.getElementsByTagNameNS(WNS, 'style')).forEach(st => {
+        if (wattr(st, 'type') !== 'table') return;
+        const id = wattr(st, 'styleId'), o = {};
+        const fillOf = tp => { const tcp = tp && kids(tp, 'tcPr')[0], sh = tcp && kids(tcp, 'shd')[0], f = sh && wattr(sh, 'fill'); return f && /^[0-9a-f]{6}$/i.test(f) ? f : null; };
+        const tcp0 = kids(st, 'tcPr')[0], sh0 = tcp0 && kids(tcp0, 'shd')[0], f0 = sh0 && wattr(sh0, 'fill'); if (f0 && /^[0-9a-f]{6}$/i.test(f0)) o.whole = f0;
+        kids(st, 'tblStylePr').forEach(tp => { const ty = wattr(tp, 'type'); if (ty === 'firstRow') o.firstRow = fillOf(tp); else if (ty === 'lastRow') o.lastRow = fillOf(tp); });
+        TSTY[id] = o;
+      });
+    }
+  } catch (e) {}
   const sp0 = Array.from(xml.getElementsByTagNameNS(WNS, 'sectPr')).pop();
   let pageText = 0;
   if (sp0) { const pg = kids(sp0, 'pgSz')[0], mg = kids(sp0, 'pgMar')[0]; if (pg && mg) pageText = parseInt(wattr(pg, 'w') || '0', 10) - parseInt(wattr(mg, 'left') || '0', 10) - parseInt(wattr(mg, 'right') || '0', 10); }
@@ -508,8 +524,10 @@ async function tableLayout(b64, html) {
     try {
       const tw = pr && kids(pr, 'tblW')[0], tt = tw && wattr(tw, 'type'), tv = tw ? parseInt(wattr(tw, 'w') || '0', 10) : 0;
       let pctW = null;
+      const gridSum = (kids(t, 'tblGrid')[0] ? kids(kids(t, 'tblGrid')[0], 'gridCol').reduce((acc, c) => acc + (parseInt(wattr(c, 'w') || '0', 10) || 0), 0) : 0);
       if (tt === 'pct' && tv) pctW = tv > 100 ? tv / 50 : tv; // 50ths of a percent
       else if (tt === 'dxa' && tv && pageText) pctW = tv * 100 / pageText;
+      if (!pctW && pageText && gridSum) pctW = gridSum * 100 / pageText;
       if (pctW && pctW < 98) {
         const jcE = pr && kids(pr, 'jc')[0], jcv = jcE ? wattr(jcE, 'val') : null;
         const toRight = bidi ? !(jcv === 'right' || jcv === 'left' || jcv === 'end') || jcv === 'start' : (jcv === 'right' || jcv === 'end');
@@ -531,7 +549,14 @@ async function tableLayout(b64, html) {
       }
     }
     const hrows = Array.from(ht.querySelectorAll('tr'));
-    kids(t, 'tr').forEach((tr, ri) => {
+    const rtlTbl = !!bidi;
+    const tsId = pr && kids(pr, 'tblStyle')[0] ? wattr(kids(pr, 'tblStyle')[0], 'val') : null;
+    const look = pr && kids(pr, 'tblLook')[0];
+    const lookVal = look ? (wattr(look, 'val') || '') : '';
+    const wantFirst = look ? (wattr(look, 'firstRow') != null ? wattr(look, 'firstRow') !== '0' : lookVal ? (parseInt(lookVal, 16) & 0x20) !== 0 : true) : true;
+    const wantLast = look ? (wattr(look, 'lastRow') != null ? wattr(look, 'lastRow') !== '0' : lookVal ? (parseInt(lookVal, 16) & 0x40) !== 0 : false) : false;
+    const trs = kids(t, 'tr');
+    trs.forEach((tr, ri) => {
       const hr = hrows[ri]; if (!hr) return;
       const hcells = Array.from(hr.children).filter(c => c.tagName === 'TD' || c.tagName === 'TH');
       const trp = kids(tr, 'trPr')[0], trh = trp && kids(trp, 'trHeight')[0], hv = trh ? parseInt(wattr(trh, 'val') || '0', 10) : 0;
@@ -546,8 +571,19 @@ async function tableLayout(b64, html) {
       tcs.forEach((tc, ci) => {
         const hc = hcells[ci]; if (!hc) return;
         const tcPr = kids(tc, 'tcPr')[0], shd = tcPr && kids(tcPr, 'shd')[0];
-        const fill = shd && wattr(shd, 'fill');
-        if (fill && /^[0-9a-f]{6}$/i.test(fill)) hc.setAttribute('style', 'background-color:#' + fill);
+        let fill = shd && wattr(shd, 'fill');
+        if (!(fill && /^[0-9a-f]{6}$/i.test(fill))) {
+          const pp = kids(tc, 'p')[0], ppr = pp && kids(pp, 'pPr')[0], ps = ppr && kids(ppr, 'shd')[0]; fill = ps && wattr(ps, 'fill');
+        }
+        if (!(fill && /^[0-9a-f]{6}$/i.test(fill)) && tsId && TSTY[tsId]) {
+          const st = TSTY[tsId];
+          if (ri === 0 && wantFirst && st.firstRow) fill = st.firstRow; else if (ri === trs.length - 1 && wantLast && st.lastRow) fill = st.lastRow; else if (st.whole) fill = st.whole;
+        }
+        // Word-like compact cells: tight line height, small padding, right-to-left cells keep their direction
+        let css = 'line-height:1.25;padding:2px 5px;';
+        if (fill && /^[0-9a-f]{6}$/i.test(fill)) css += 'background-color:#' + fill + ';';
+        hc.setAttribute('style', (hc.getAttribute('style') ? hc.getAttribute('style') + ';' : '') + css);
+        if (rtlTbl) hc.querySelectorAll('p').forEach(pp => { if (!/direction:/.test(pp.getAttribute('style') || '')) pp.setAttribute('style', (pp.getAttribute('style') || '') + 'direction:rtl;unicode-bidi:isolate;'); });
       });
     });
   });
