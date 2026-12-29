@@ -99,6 +99,9 @@ object Docs {
     }
     fun pageView(c: Context) = prefs(c).getBoolean("pageView", false)
     fun setPageView(c: Context, on: Boolean) = prefs(c).edit().putBoolean("pageView", on).apply()
+    /** existing documents open straight in the editor (full width, like the Word app); false = the read-only view first */
+    fun openInEdit(c: Context) = prefs(c).getBoolean("openInEdit", true)
+    fun setOpenInEdit(c: Context, on: Boolean) = prefs(c).edit().putBoolean("openInEdit", on).apply()
 
     /** Favorites always first, then newest. */
     fun list(c: Context): List<File> {
@@ -1125,7 +1128,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
     var findQ by remember { mutableStateOf("") }
     var snipDlg by remember { mutableStateOf(false) }
     var pageView by remember { mutableStateOf(Docs.pageView(ctx)) }
-    var reading by remember { mutableStateOf(file != null) }
+    var reading by remember { mutableStateOf(file != null && !Docs.openInEdit(ctx)) }
     val dv = remember { mutableStateOf<WebView?>(null) }
     var dvReady by remember { mutableStateOf(false) }
     var markerSet by remember { mutableStateOf(false) }
@@ -1313,6 +1316,7 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                 IconButton({ requestSave(false); Toast.makeText(ctx, "נשמר", Toast.LENGTH_SHORT).show() }) { Text("💾", fontSize = 19.sp) }
                 IconButton({ finding = !finding; if (!finding) { findQ = ""; web.value?.clearMatches() } }) { Icon(Icons.Default.Search, "חיפוש") }
             }
+            IconButton({ handleAct(if (pageView) "view:phone" else "view:page") }) { Text(if (pageView) "📱" else "📄", fontSize = 19.sp) }
             IconButton({ fs.value = true }) { Text("⛶", fontSize = 20.sp) }
             IconButton({ moreMenu = true }) { Icon(Icons.Default.MoreVert, "עוד") }
         }
@@ -1342,6 +1346,10 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                         }
                     } else SheetRow("☁️", "מקושר לענן – נשמר אוטומטית") { done { } }
                 }
+                SheetRow(if (pageView) "📱" else "📄", if (pageView) "מעבר לתצוגה ניידת (טקסט לרוחב המסך)" else "מעבר לתצוגת הדפסה (עמוד שלם)") { done { handleAct(if (pageView) "view:phone" else "view:page") } }
+                if (!reading && !edited && cur?.exists() == true) SheetRow("📖", "תצוגת קריאה בלבד") { done { reading = true } }
+                var oie by remember { mutableStateOf(Docs.openInEdit(ctx)) }
+                SheetRow(if (oie) "✅" else "⬜", "לפתוח קבצים ישר בעורך") { oie = !oie; Docs.setOpenInEdit(ctx, oie) }
                 SheetRow("🔊", if (reader.state != 0) "עצור הקראה" else "קרא בקול רם") { done { readAloud() } }
                 SheetRow("☰", "כותרות") { done { inEdit("NE.outline()") } }
                 SheetRow("🕘", "היסטוריית גרסאות", enabled = cur?.exists() == true) { done { versionsDlg = true } }
