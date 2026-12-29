@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -55,11 +56,20 @@ class AlertActivity : ComponentActivity() {
                             .verticalScroll(rememberScrollState()).padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
                     ) {
+                        Column(Modifier.fillMaxWidth().clickable {
+                            Notifier.noteHandled(this@AlertActivity, taskId); Notifier.dismissReminder(this@AlertActivity, taskId)
+                            startActivity(Intent(this@AlertActivity, MainActivity::class.java).putExtra("openTask", taskId)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                            finish()
+                        }, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("🔔", style = MaterialTheme.typography.displayLarge)
                         Spacer(Modifier.height(16.dp))
                         Text(title, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center, color = Color.White)
                         Spacer(Modifier.height(8.dp))
                         Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = Color(0xFFB8B8C8))
+                        Spacer(Modifier.height(6.dp))
+                        Text("לחץ לעריכת התזכורת וקביעת זמן חדש", style = MaterialTheme.typography.bodySmall, color = Color(0xFF8E8EA8))
+                        }
                         Spacer(Modifier.height(40.dp))
                         Button({ act("DONE") }, Modifier.fillMaxWidth().height(64.dp)) {
                             Text("✓  הושלמה", style = MaterialTheme.typography.titleLarge)

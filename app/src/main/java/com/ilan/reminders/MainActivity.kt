@@ -184,6 +184,8 @@ private fun takeEvent(c: Context, i: Intent) {
     if (tid != Long.MIN_VALUE) {
         i.removeExtra("openTask")
         val app = c.applicationContext
+        // tapping the reminder: stop the sound and vibration at once (the reminder itself stays, to be edited)
+        Thread { runCatching { Notifier.noteHandled(app, tid); Notifier.dismissReminder(app, tid) } }.start()
         Thread {
             val t = runCatching { kotlinx.coroutines.runBlocking { AppDb.get(app).dao().get(tid) } }.getOrNull()
             if (t != null) android.os.Handler(android.os.Looper.getMainLooper()).post { PendingOpen.task = t }

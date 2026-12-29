@@ -59,6 +59,12 @@ object AlertBanner {
                     }
                     elevation = px(12).toFloat()
                 }
+                card.setOnClickListener {
+                    runCatching { Notifier.noteHandled(app, id); Notifier.dismissReminder(app, id) }
+                    app.startActivity(Intent(app, MainActivity::class.java).putExtra("openTask", id)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                    remove(app)
+                }
                 card.addView(TextView(app).apply {
                     this.text = title; textSize = 20f; setTextColor(Color.WHITE)
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
