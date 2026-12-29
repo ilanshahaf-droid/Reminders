@@ -1328,8 +1328,8 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
             Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)) {
                 fun done(a: () -> Unit) { moreMenu = false; a() }
                 SheetRow("📤", "שתף") { done { scope.launch { requestSave(false); delay(1200); cur?.let { Docs.share(ctx, it) } } } }
+                SheetRow("↗️", "פתח באפליקציה אחרת", enabled = cur?.exists() == true) { done { scope.launch { requestSave(false); delay(1200); cur?.let { Docs.openExternal(ctx, it) } } } }
                 SheetRow("📄", "שמור כ-PDF (בלשונית מסמכים)") { done { exportPdf(false) } }
-                SheetRow("💾", "שמור") { done { requestSave(false); Toast.makeText(ctx, "נשמר", Toast.LENGTH_SHORT).show() } }
                 SheetRow("📝", "שמור בשם…") {
                     done {
                         scope.launch {
@@ -1350,10 +1350,6 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                         }
                     } else SheetRow("☁️", "מקושר לענן – נשמר אוטומטית") { done { } }
                 }
-                SheetRow(if (pageView) "📱" else "📄", if (pageView) "מעבר לתצוגה ניידת (טקסט לרוחב המסך)" else "מעבר לתצוגת הדפסה (עמוד שלם)") { done { handleAct(if (pageView) "view:phone" else "view:page") } }
-                if (!reading && !edited && cur?.exists() == true) SheetRow("📖", "תצוגת קריאה בלבד") { done { reading = true } }
-                var oie by remember { mutableStateOf(Docs.openInEdit(ctx)) }
-                SheetRow(if (oie) "✅" else "⬜", "לפתוח קבצים ישר בעורך") { oie = !oie; Docs.setOpenInEdit(ctx, oie) }
                 SheetRow("🔊", if (reader.state != 0) "עצור הקראה" else "קרא בקול רם") { done { readAloud() } }
                 SheetRow("☰", "כותרות") { done { inEdit("NE.outline()") } }
                 SheetRow("🕘", "היסטוריית גרסאות", enabled = cur?.exists() == true) { done { versionsDlg = true } }
@@ -1366,10 +1362,16 @@ fun DocEditorScreen(file: File?, dark: Boolean, template: String = "", autoPdf: 
                         }
                     }
                 }
-                SheetRow("🎤", "הכתבה") { done { if (reading) reading = false; launchVoice() } }
-                SheetRow("🔢", "ספירת מילים") { done { inEdit("NE.wordCount()") } }
-                SheetRow("📋", "קטעי טקסט") { done { snipDlg = true } }
-                SheetRow("⚙️", "הגדרות עורך") { done { inEdit("NE.settings()") } }
+                var more by remember { mutableStateOf(false) }
+                SheetRow(if (more) "▲" else "▼", if (more) "פחות" else "עוד אפשרויות…") { more = !more }
+                if (more) {
+                    if (!reading && !edited && cur?.exists() == true) SheetRow("📖", "תצוגת קריאה בלבד") { done { reading = true } }
+                    var oie by remember { mutableStateOf(Docs.openInEdit(ctx)) }
+                SheetRow(if (oie) "✅" else "⬜", "לפתוח קבצים ישר בעורך") { oie = !oie; Docs.setOpenInEdit(ctx, oie) }
+                    SheetRow("🔢", "ספירת מילים") { done { inEdit("NE.wordCount()") } }
+                    SheetRow("📋", "קטעי טקסט") { done { snipDlg = true } }
+                    SheetRow("⚙️", "הגדרות עורך") { done { inEdit("NE.settings()") } }
+                }
                 if (cur?.exists() == true) { HorizontalDivider(); SheetRow("🗑", "מחק את הקובץ", color = cs.error) { done { delAsk = true } } }
             }
         }
