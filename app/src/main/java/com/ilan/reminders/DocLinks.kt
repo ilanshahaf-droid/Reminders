@@ -99,7 +99,7 @@ object DocLinks {
     fun importPicked(c: Context, u: Uri): String? = runCatching {
         var name = nameOf(c, u)
         val ext = name.substringAfterLast('.', "").lowercase()
-        if (ext !in setOf("docx", "pdf", "xlsx", "pptx")) return null
+        if (ext !in setOf("docx", "pdf", "xlsx", "pptx", "txt")) return null
         var f = File(Docs.dir(c), name)
         var k = 1
         while (f.exists()) { name = name.substringBeforeLast('.') + " ($k)." + ext; f = File(Docs.dir(c), name); k++ }

@@ -106,7 +106,7 @@ object Docs {
     /** Favorites always first, then newest. */
     fun list(c: Context): List<File> {
         val fv = favs(c); val op = openedMap(c)
-        return dir(c).listFiles()?.filter { it.isFile && ext(it) in setOf("docx", "pdf", "xlsx", "pptx") }
+        return dir(c).listFiles()?.filter { it.isFile && ext(it) in setOf("docx", "pdf", "xlsx", "pptx", "txt") }
             ?.sortedWith(compareByDescending<File> { it.name in fv }.thenByDescending { op[it.name] ?: 0L }.thenByDescending { it.lastModified() }) ?: emptyList()
     }
 
@@ -178,9 +178,9 @@ object Docs {
             }
         }
         val ext = name.substringAfterLast('.', "").lowercase().ifBlank {
-            if (c.contentResolver.getType(uri)?.contains("pdf") == true) "pdf" else if (c.contentResolver.getType(uri)?.contains("spreadsheet") == true) "xlsx" else if (c.contentResolver.getType(uri)?.contains("presentation") == true) "pptx" else "docx"
+            if (c.contentResolver.getType(uri)?.contains("pdf") == true) "pdf" else if (c.contentResolver.getType(uri)?.startsWith("text/") == true) "txt" else if (c.contentResolver.getType(uri)?.contains("spreadsheet") == true) "xlsx" else if (c.contentResolver.getType(uri)?.contains("presentation") == true) "pptx" else "docx"
         }
-        if (ext !in setOf("docx", "pdf", "xlsx", "pptx")) { lastError = "סוג קובץ לא נתמך ($name)"; return null }
+        if (ext !in setOf("docx", "pdf", "xlsx", "pptx", "txt")) { lastError = "סוג קובץ לא נתמך ($name)"; return null }
         val same = File(dir(c), clean(name.substringBeforeLast('.')) + "." + ext)
         val size = runCatching { c.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1L
         if (same.exists() && size > 0 && DocCrypt.plainLength(same) == size) return same.also { it.setLastModified(System.currentTimeMillis()) }
@@ -292,7 +292,7 @@ object Docs {
     /** a readable copy in the cache for another app (the stored file is encrypted) */
     fun uri(c: Context, f: File): Uri = FileProvider.getUriForFile(c, c.packageName + ".files", DocCrypt.plainCopy(c, f, "" + System.currentTimeMillis() % 100000 + "_" + f.name))
     fun mime(f: File) =
-        when (ext(f)) { "pdf" -> "application/pdf"; "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"; else -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }
+        when (ext(f)) { "txt" -> "text/plain"; "pdf" -> "application/pdf"; "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"; "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"; else -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }
 
     fun share(c: Context, f: File) {
         c.startActivity(
@@ -434,7 +434,8 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
     var viewing by remember { mutableStateOf<File?>(null) }
     var sheeting by remember { mutableStateOf<File?>(null) }
     var sliding by remember { mutableStateOf<File?>(null) }
-    fun openIt(f: File) { Docs.markOpened(ctx, f.name); tick++; when (Docs.ext(f)) { "pdf" -> viewing = f; "xlsx" -> sheeting = f; "pptx" -> sliding = f; else -> editing = f } }
+    var texting by remember { mutableStateOf<File?>(null) }
+    fun openIt(f: File) { Docs.markOpened(ctx, f.name); tick++; when (Docs.ext(f)) { "pdf" -> viewing = f; "xlsx" -> sheeting = f; "pptx" -> sliding = f; "txt" -> texting = f; else -> editing = f } }
     var organizing by remember { mutableStateOf<File?>(null) }
     var toolsMenu by remember { mutableStateOf(false) }
     var mergeDlg by remember { mutableStateOf(false) }
@@ -608,16 +609,18 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val f = Docs.import(ctx, uri)
-            if (f == null) Toast.makeText(ctx, "אפשר לייבא רק קובצי Word, Excel ו-PDF", Toast.LENGTH_SHORT).show()
+            if (f == null) Toast.makeText(ctx, "אפשר לייבא קובצי Word, Excel, PowerPoint, PDF וטקסט", Toast.LENGTH_SHORT).show()
             else { tick++; Toast.makeText(ctx, "הקובץ נוסף", Toast.LENGTH_SHORT).show() }
         }
     }
 
-    BackHandler(enabled = editing == null && !creating && viewing == null && organizing == null && sheeting == null && sliding == null) { onReminders() }
+    BackHandler(enabled = editing == null && !creating && viewing == null && organizing == null && sheeting == null && sliding == null && texting == null) { onReminders() }
 
     Box(Modifier.fillMaxSize().background(cs.background)) {
         if (organizing != null) {
             PdfOrganizerScreen(organizing!!, dark, onClose = { organizing = null; tick++ })
+        } else if (texting != null) {
+            TxtScreen(texting!!, onClose = { texting = null; tick++ })
         } else if (sliding != null) {
             SlideScreen(sliding!!, dark, onClose = { sliding = null; tick++ })
         } else if (sheeting != null) {
@@ -662,6 +665,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                     TypeChip("PPT", typeFilter == "pptx", Color(0xFFD32F2F)) { typeFilter = "pptx" }
                     TypeChip("סריקות", typeFilter == "scan", Color(0xFF00838F)) { typeFilter = "scan" }
                     TypeChip("PDF", typeFilter == "pdf", Color(0xFF6A1B9A)) { typeFilter = "pdf" }
+                    TypeChip("TXT", typeFilter == "txt", Color(0xFF546E7A)) { typeFilter = "txt" }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${shown.size} מסמכים", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -727,7 +731,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
                                         // fixed template: line 1 = type · source · date, line 2 = size; every part is isolated so numbers and units never flip
                                         fun iso(x: String) = "\u2068" + x + "\u2069"
                                         Text(
-                                            iso(when (Docs.ext(f)) { "pdf" -> "PDF"; "xlsx" -> "Excel"; "pptx" -> "PowerPoint"; else -> "Word" }) +
+                                            iso(when (Docs.ext(f)) { "pdf" -> "PDF"; "xlsx" -> "Excel"; "pptx" -> "PowerPoint"; "txt" -> "טקסט"; else -> "Word" }) +
                                                 Docs.sourceOf(ctx, f).let { if (it.isBlank()) "" else " · " + iso(it) } +
                                                 " · " + iso(SimpleDateFormat("d.M.yyyy HH:mm", Locale.US).format(Date(f.lastModified()))),
                                             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -956,7 +960,7 @@ fun DocsHost(onReminders: () -> Unit, onNotes: () -> Unit, onDiary: () -> Unit =
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton({
                     openDlg = false
-                    picker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/octet-stream"))
+                    picker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "text/plain", "application/octet-stream"))
                 }, Modifier.fillMaxWidth()) { Text("📱 מכשיר זה") }
                 OutlinedButton({ openDlg = false; openIn("com.google.android.apps.docs", "Google Drive") }, Modifier.fillMaxWidth()) { Text("☁️ Google Drive") }
                 OutlinedButton({ openDlg = false; openIn("com.microsoft.skydrive", "OneDrive") }, Modifier.fillMaxWidth()) { Text("☁️ OneDrive") }
@@ -1748,6 +1752,8 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
     var moreMenu by remember { mutableStateOf(false) }
     val web = remember { mutableStateOf<WebView?>(null) }
     LaunchedEffect(fs.value) { web.value?.evaluateJavascript(fsJs(fs.value), null) }
+    var pageView by remember { mutableStateOf(Docs.pageView(ctx)) }
+    LaunchedEffect(opened, pageView) { if (opened) { delay(200); web.value?.evaluateJavascript("SE.view($pageView)", null) } }
     val initial = remember { if (file.exists()) Base64.encodeToString(file.docBytes(), Base64.NO_WRAP) else "" }
 
     fun save(copy: Boolean, thenClose: Boolean) {
@@ -1784,6 +1790,7 @@ fun SheetScreen(file: File, dark: Boolean, onClose: () -> Unit) {
                 )
             }
             if (dirty) TextButton({ save(false, false) }) { Text("שמור") }
+            IconButton({ pageView = !pageView; Docs.setPageView(ctx, pageView) }) { Text(if (pageView) "📱" else "📄", fontSize = 19.sp) }
             IconButton({ fs.value = true }) { Text("⛶", fontSize = 20.sp) }
             Box {
                 IconButton({ moreMenu = true }) { Icon(Icons.Default.MoreVert, "עוד") }

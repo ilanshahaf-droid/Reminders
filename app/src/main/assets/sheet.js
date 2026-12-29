@@ -584,7 +584,7 @@
       S.dirty = false; A().dirty(false);
     } catch (e) { A().toast('השמירה נכשלה: ' + (e && e.message || e)); A().saveFailed(); }
   }
-  window.SE = { open, save, _S: S, _setText: (r, c, t) => { setCellText(r, c, t); changed(); renderAll(); } };
+  window.SE = { view: (page) => { if (page) setZoom(1); else fitZoom(); }, open, save, _S: S, _setText: (r, c, t) => { setCellText(r, c, t); changed(); renderAll(); } };
   window.addEventListener('error', (e) => { try { A().toast('שגיאה: ' + (e.message || e)); } catch (_) {} });
   bind();
   A().ready();
