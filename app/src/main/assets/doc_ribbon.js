@@ -31,6 +31,7 @@ var css = [
 '.rb-sub{background:var(--ne-bg2,rgba(127,127,127,.08));padding:6px 10px;border-bottom:1px solid var(--ne-line,#0001)}',
 '.rb-sub .rb-r{border-bottom:0;min-height:40px;padding:0 6px}',
 '.rb-chips{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0}',
+'.ne-ed{position:relative}.ne-live{position:fixed;z-index:60;touch-action:none;background:transparent}.ne-livebar{position:fixed;z-index:61;display:flex;gap:4px;padding:4px;background:#fffd;border-radius:14px;box-shadow:0 2px 10px #0004}.ne-livebar button{min-width:38px;height:38px;border:2px solid transparent;border-radius:10px;background:#f1f2f7;color:#14161f;font-size:18px}.ne-livebar button.on{border-color:#4f46e5}.ne-livebar button.ok{background:#4f46e5;color:#fff}',
 '.rb-chip{min-width:46px;height:38px;border:1px solid var(--ne-line,#0003);border-radius:10px;background:transparent;color:inherit;font-size:16px;padding:0 10px;cursor:pointer}',
 '.rb-chip.on{background:var(--ne-chip,#4f46e533);border-color:var(--ne-accent,#4f46e5)}',
 '.rb-sw{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;padding:4px 0}',
@@ -501,16 +502,108 @@ function openInk(){
   }
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 }
+/* live ink: draw straight on the page (a transparent layer over the document); finishing turns it into a floating picture */
+var LI = null;
+function liveRatio(){ var er = ed.getBoundingClientRect(); return root.classList.contains('page') ? (er.width / 794 || 1) : 1; }
+function startLive(){
+  if(LI){ LI.mark(); return; }
+  var I = R.ink, body = A.body, dpr = Math.min(g.devicePixelRatio || 1, 2), strokes = [], cur = null, scrollMode = false;
+  var cv = $('canvas', 'ne-live'), bar = $('div', 'ne-livebar'), x = cv.getContext('2d'), btns = {};
+  root.appendChild(cv); root.appendChild(bar);
+  function place(){
+    var r = body.getBoundingClientRect();
+    cv.style.left = r.left + 'px'; cv.style.top = r.top + 'px'; cv.style.width = r.width + 'px'; cv.style.height = r.height + 'px';
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    bar.style.left = (r.left + 8) + 'px'; bar.style.top = (r.top + 8) + 'px'; redraw();
+  }
+  function toLocal(e){ var er = ed.getBoundingClientRect(), k = liveRatio(); return [(e.clientX - er.left) / k, (e.clientY - er.top) / k]; }
+  function stroke(st, k, er, cr, ctx, ox, oy, sc){
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.globalAlpha = st.tool === 'hl' ? 0.4 : 1; ctx.strokeStyle = ctx.fillStyle = st.color; ctx.lineWidth = st.w * sc;
+    function P(q){ return [(q[0] - ox) * sc, (q[1] - oy) * sc]; }
+    var a = P(st.pts[0]);
+    if(st.pts.length === 1){ ctx.beginPath(); ctx.arc(a[0], a[1], ctx.lineWidth / 2, 0, 6.2832); ctx.fill(); }
+    else { ctx.beginPath(); ctx.moveTo(a[0], a[1]); for(var n = 1; n < st.pts.length; n++){ var b = P(st.pts[n]); ctx.lineTo(b[0], b[1]); } ctx.stroke(); }
+    ctx.restore();
+  }
+  function redraw(){
+    x.clearRect(0, 0, cv.width, cv.height);
+    var er = ed.getBoundingClientRect(), cr = cv.getBoundingClientRect(), k = liveRatio();
+    // doc point -> canvas px: (er.left + p*k - cr.left) * dpr
+    var ox = -(er.left - cr.left) / k, oy = -(er.top - cr.top) / k;
+    strokes.forEach(function(st){ stroke(st, k, er, cr, x, ox, oy, k * dpr); });
+  }
+  function mark(){
+    ['pen', 'hl', 'erase'].forEach(function(t){ if(btns[t]) btns[t].classList.toggle('on', !scrollMode && I.tool === t); });
+    btns.scroll.classList.toggle('on', scrollMode); cv.style.pointerEvents = scrollMode ? 'none' : 'auto';
+  }
+  function mk(label, key, fn){ var b = $('button', '', label); b.type = 'button'; b.addEventListener('pointerdown', function(e){ e.preventDefault(); }); b.onclick = function(e){ e.preventDefault(); fn(); mark(); }; bar.appendChild(b); btns[key] = b; return b; }
+  mk('✓', 'ok', function(){ finish(); });
+  mk('✏️', 'pen', function(){ I.tool = 'pen'; scrollMode = false; refresh(); });
+  mk('🖍', 'hl', function(){ I.tool = 'hl'; scrollMode = false; refresh(); });
+  mk('🧽', 'erase', function(){ I.tool = 'erase'; scrollMode = false; refresh(); });
+  mk('↕', 'scroll', function(){ scrollMode = !scrollMode; });
+  mk('↶', 'undo', function(){ strokes.pop(); redraw(); });
+  mk('✕', 'cancel', function(){ strokes = []; teardown(); });
+  btns.ok.classList.add('ok');
+  function teardown(){ cv.remove(); bar.remove(); body.removeEventListener('scroll', redraw); g.removeEventListener('resize', place); LI = null; }
+  function finish(){
+    if(!strokes.length){ teardown(); return; }
+    var mnx = 1e9, mny = 1e9, mxx = -1e9, mxy = -1e9;
+    strokes.forEach(function(st){ var pad = st.w; st.pts.forEach(function(q){ mnx = Math.min(mnx, q[0] - pad); mny = Math.min(mny, q[1] - pad); mxx = Math.max(mxx, q[0] + pad); mxy = Math.max(mxy, q[1] + pad); }); });
+    mnx = Math.max(0, mnx); mny = Math.max(0, mny);
+    var w = Math.ceil(mxx - mnx), h = Math.ceil(mxy - mny), sc = Math.min(2, 2400 / Math.max(w, h));
+    var o = D.createElement('canvas'); o.width = Math.max(1, Math.round(w * sc)); o.height = Math.max(1, Math.round(h * sc)); var oc = o.getContext('2d');
+    strokes.forEach(function(st){ stroke(st, 1, null, null, oc, mnx, mny, sc); });
+    var first = strokes[0].client, url = o.toDataURL('image/png');
+    A.shrink(url, 2400, 'image/png', 1, function(u){
+      var im = D.createElement('img'); im.src = u; im.setAttribute('data-ink', '1'); im.setAttribute('width', w); im.setAttribute('height', h);
+      im.style.cssText = 'position:absolute;left:' + Math.round(mnx) + 'px;top:' + Math.round(mny) + 'px;width:' + w + 'px;height:' + h + 'px;max-width:none;margin:0;border-radius:0;pointer-events:none;display:block';
+      var host = null; try { var el = D.elementFromPoint(first[0], first[1]); host = el && el.closest && el.closest('p,li,td,th,h1,h2,h3,h4,h5,h6,div'); } catch(_){}
+      if(!host || !ed.contains(host) || host === ed) host = ed.lastElementChild && ed.lastElementChild.tagName !== 'HR' ? ed.lastElementChild : ed;
+      host.appendChild(im); A.changed(); teardown();
+    });
+  }
+  cv.addEventListener('pointerdown', function(e){
+    e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch(_){}
+    var k = liveRatio(), q = toLocal(e);
+    if(I.tool === 'erase'){ cur = { erase: true }; eraseAt(q, k); return; }
+    cur = { tool: I.tool, color: I.color, w: (I.tool === 'hl' ? I.size * 3 : I.size) / k, pts: [q], client: [e.clientX, e.clientY] };
+    strokes.push(cur); redraw();
+  });
+  function eraseAt(q, k){ var r = 14 / k; strokes = strokes.filter(function(st){ return !st.pts.some(function(p){ return Math.hypot(p[0] - q[0], p[1] - q[1]) < r + st.w; }); }); redraw(); }
+  cv.addEventListener('pointermove', function(e){
+    if(!cur) return; e.preventDefault(); var k = liveRatio(), q = toLocal(e);
+    if(cur.erase){ eraseAt(q, k); return; }
+    var l = cur.pts[cur.pts.length - 1]; cur.pts.push(q);
+    var er = ed.getBoundingClientRect(), cr = cv.getBoundingClientRect(), ox = -(er.left - cr.left) / k, oy = -(er.top - cr.top) / k;
+    stroke({ tool: cur.tool, color: cur.color, w: cur.w, pts: [l, q] }, k, er, cr, x, ox, oy, k * dpr);
+  });
+  function up(){ cur = null; }
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  body.addEventListener('scroll', redraw, { passive: true }); g.addEventListener('resize', place);
+  LI = { mark: mark }; place(); mark();
+}
 function drawPanel(P){
   var I = R.ink;
-  P.appendChild(row('✋', 'ציין באמצעות עט או מגע', openInk));
-  P.appendChild(row('🧽', 'מחק משיכת דיו', function(){ I.tool = 'erase'; openInk(); }));
-  P.appendChild(row('🖊', 'עט', function(){ I.tool = 'pen'; refresh(); }, { sw: function(){ return I.tool === 'pen'; } }));
-  P.appendChild(row('🖍', 'עט סימון', function(){ I.tool = 'hl'; refresh(); }, { sw: function(){ return I.tool === 'hl'; } }));
+  function pick(t){ return function(){ I.tool = t; startLive(); refresh(); }; }
+  P.appendChild(row('✏️', 'צייר על העמוד', function(){ startLive(); }));
+  P.appendChild(row('🖊', 'עט', pick('pen'), { sw: function(){ return I.tool === 'pen'; } }));
+  P.appendChild(row('🖍', 'עט סימון', pick('hl'), { sw: function(){ return I.tool === 'hl'; } }));
+  P.appendChild(row('🧽', 'מחק (משיכות שציירת עכשיו)', pick('erase'), { sw: function(){ return I.tool === 'erase'; } }));
   P.appendChild(chips([[2, '•'], [4, '●'], [8, '⬤'], [14, '⬤⬤']], function(z){ return I.size === z; }, function(z){ I.size = z; }));
-  P.appendChild(sub('🎨', 'צבע', function(b){ b.appendChild(palette(function(c){ I.color = c || '#14161f'; })); }));
-  P.appendChild(row('◇', 'ממיר דיו לצורות', function(){ I.snap = !I.snap; }, { sw: function(){ return I.snap; } }));
-  P.appendChild($('div', 'ne-chint', 'הציור נוסף למסמך כתמונה במקום הסמן. אפשר לחזור ולמחוק אותו כמו כל תמונה.'));
+  var cw = $('div', 'rb-sw'); cw.style.gridTemplateColumns = 'repeat(6,1fr)';
+  ['#14161f', '#d93025', '#e8710a', '#188038', '#1a73e8', '#9334e6'].forEach(function(c){
+    var b = $('button'); b.type = 'button'; b.style.background = c; if(I.color === c) b.style.boxShadow = '0 0 0 3px #4f46e5';
+    b.addEventListener('pointerdown', function(e){ e.preventDefault(); });
+    b.addEventListener('click', function(e){ e.preventDefault(); I.color = c; if(I.tool === 'erase') I.tool = 'pen'; startLive(); refresh(); });
+    cw.appendChild(b);
+  });
+  P.appendChild(cw);
+  P.appendChild(sub('🎨', 'עוד צבעים', function(b){ b.appendChild(palette(function(c){ I.color = c || '#14161f'; if(I.tool === 'erase') I.tool = 'pen'; startLive(); refresh(); })); }));
+  P.appendChild(row('🗑', 'מחק את כל הציורים במסמך', function(){ var n = ed.querySelectorAll('img[data-ink]'); Array.prototype.forEach.call(n, function(m){ m.remove(); }); if(n.length) A.changed(); }));
+  P.appendChild(row('🖼', 'לוח ציור נפרד (מוסיף תמונה)', openInk));
+  P.appendChild($('div', 'ne-chint', 'מציירים ישר על העמוד. ↕ מאפשר לגלול, ✓ מסיים והציור נשאר צף מעל הטקסט.'));
 }
 
 /* ---- layout ---- */
