@@ -375,12 +375,20 @@ object CalRepo {
         c.contentResolver.query(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), arrayOf(CalendarContract.Events._SYNC_ID), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
+    /** result of the last Google step of [delete]: null = fine / not needed, otherwise the reason */
+    @Volatile var googleDeleteError: String? = null
+
     fun delete(c: Context, id: Long, instanceBegin: Long = 0L, scope: Int = 0): Boolean = runCatching {
+        googleDeleteError = null
         val f = if (scope != 0) load(c, id) else null
+        val sid = syncIdOf(c, id)
+        fun g(sc: Int, rule: String? = null, allDay: Boolean = false) {
+            if (sid == null) return
+            if (!GoogleCal.deleteBySyncId(c, sid, sc, instanceBegin, allDay, rule)) googleDeleteError = GoogleCal.lastError.ifBlank { "לא ידוע" }
+        }
         val whole = {
-            val sid = syncIdOf(c, id)
             val ok = c.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null) > 0
-            if (ok && sid != null) GoogleCal.mirror(c, sid, null, 0, 0, false, "", "")
+            if (ok) g(0)
             ok
         }
         if (f == null || f.rrule.isEmpty()) return@runCatching whole()
@@ -388,14 +396,19 @@ object CalRepo {
             val cv = ContentValues()
             cv.put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, instanceBegin)
             cv.put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED)
-            c.contentResolver.insert(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, id), cv) != null
+            val ok = c.contentResolver.insert(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, id), cv) != null
+            if (ok) g(1, null, f.allDay)
+            ok
         } else {
             if (instanceBegin <= f.dtstart) return@runCatching whole()
             val until = if (f.allDay) java.time.format.DateTimeFormatter.BASIC_ISO_DATE.format(Instant.ofEpochMilli(instanceBegin).atZone(ZoneOffset.UTC).toLocalDate().minusDays(1))
             else java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").format(Instant.ofEpochMilli(instanceBegin - 1000).atZone(ZoneOffset.UTC))
             val ov = ContentValues()
-            ov.put(CalendarContract.Events.RRULE, stripRule(f.rrule, true) + ";UNTIL=" + until)
-            c.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), ov, null, null) > 0
+            val nr = stripRule(f.rrule, true) + ";UNTIL=" + until
+            ov.put(CalendarContract.Events.RRULE, nr)
+            val ok = c.contentResolver.update(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), ov, null, null) > 0
+            if (ok) g(2, nr, f.allDay)
+            ok
         }
     }.getOrDefault(false)
 }

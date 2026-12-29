@@ -266,7 +266,7 @@ private fun DiaryMain(onReminders: () -> Unit, onNotes: () -> Unit, onDocs: () -
         // a series whose end was just set on the phone: Google's copy of later occurrences is stale until its sync catches up
         val ended = withContext(Dispatchers.IO) { CalRepo.endedSeries(ctx) }
         fun staleG(e: Ev) = e.repeat && ended.any { (t, last) -> t == e.title.trim() && e.begin > last }
-        fun merged(extra: List<Ev>) = (base + extra.filterNot { staleG(it) }).distinctBy { Triple(it.title.removePrefix("⏰ ").trim(), it.begin, it.allDay) }.sortedBy { it.begin }
+        fun merged(extra: List<Ev>) = (base + extra.filterNot { staleG(it) || GoogleCal.isHidden(it.title, it.begin, it.repeat) }).distinctBy { Triple(it.title.removePrefix("⏰ ").trim(), it.begin, it.allDay) }.sortedBy { it.begin }
         val names = cals.filter { it.id in visible }.map { it.name }.toSet()
         val old = withContext(Dispatchers.IO) { GoogleCal.cachedFor(ctx, from, to) }
         if (old.isNotEmpty()) events = withContext(Dispatchers.Default) { merged(old) }
@@ -1832,10 +1832,15 @@ private fun DeleteDialog(e: Ev, onClose: () -> Unit, onDone: () -> Unit) {
                         if (GoogleCal.delete(ctx, e.id)) onDone() else android.widget.Toast.makeText(ctx, "המחיקה בגוגל נכשלה: " + GoogleCal.lastError.take(160), android.widget.Toast.LENGTH_LONG).show()
                         return@launch
                     }
-                    withContext(Dispatchers.IO) {
-                        CalRepo.delete(ctx, e.id, e.begin, if (e.repeat) sc else 0)
-                        if (!e.repeat || sc == 0) EventAtt.removeAll(ctx, e.id)
+                    val okLocal = withContext(Dispatchers.IO) {
+                        val r = CalRepo.delete(ctx, e.id, e.begin, if (e.repeat) sc else 0)
+                        if (r && (!e.repeat || sc == 0)) EventAtt.removeAll(ctx, e.id)
+                        r
                     }
+                    if (!okLocal) { android.widget.Toast.makeText(ctx, "המחיקה נכשלה", android.widget.Toast.LENGTH_LONG).show(); return@launch }
+                    val sc2 = if (e.repeat) sc else 0
+                    GoogleCal.hideDeleted(e.title, e.begin, series = e.repeat && sc2 != 1, fromBegin = if (sc2 == 0) 0L else e.begin)
+                    CalRepo.googleDeleteError?.let { android.widget.Toast.makeText(ctx, "נמחק במכשיר, אבל המחיקה בגוגל נכשלה: " + it.take(120), android.widget.Toast.LENGTH_LONG).show() }
                     onDone()
                 }
             }) { Text("אישור", color = RED) }

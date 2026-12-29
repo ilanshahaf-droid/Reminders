@@ -140,6 +140,44 @@ object GoogleCal {
         } }.start()
     }
 
+    /** Copies hidden right after a delete, until Google's own list no longer returns them (key = title|begin) */
+    private val gone = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val goneSeries = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Long>>() // title -> (fromBegin, until)
+    fun hideDeleted(title: String, begin: Long, series: Boolean, fromBegin: Long = 0L) {
+        val until = System.currentTimeMillis() + 20 * 60_000L
+        if (series) goneSeries[title.trim()] = fromBegin to until else gone[title.trim() + "|" + begin] = until
+    }
+    fun isHidden(title: String, begin: Long, repeat: Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        gone.entries.removeIf { it.value < now }; goneSeries.entries.removeIf { it.value.second < now }
+        if (gone.containsKey(title.trim() + "|" + begin)) return true
+        return repeat && goneSeries[title.trim()]?.let { begin >= it.first } == true
+    }
+
+    /** Deletes the Google copy of a locally deleted event and WAITS for the answer (call off the main thread).
+     *  scope 0 = whole event, 1 = one occurrence (at [instanceBegin]), 2 = shorten the series with [newRule] (RRULE without the prefix). */
+    fun deleteBySyncId(ctx: Context, syncId: String, scope: Int, instanceBegin: Long, allDay: Boolean, newRule: String?): Boolean {
+        val t = token(ctx) ?: run { lastError = Sync.tokenError.ifBlank { "לא מחובר" }; return false }
+        val g = mapOf("Authorization" to "Bearer $t")
+        val cl = call("GET", "$API/users/me/calendarList?minAccessRole=writer", g)
+        if (cl.first != 200) { lastError = "רשימת יומנים ${cl.first}"; return false }
+        val cals = JSONObject(cl.second).optJSONArray("items") ?: return false
+        val id = if (scope == 1) syncId + "_" + (if (allDay) java.time.format.DateTimeFormatter.BASIC_ISO_DATE.format(java.time.Instant.ofEpochMilli(instanceBegin).atZone(java.time.ZoneOffset.UTC).toLocalDate())
+            else java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").format(java.time.Instant.ofEpochMilli(instanceBegin).atZone(java.time.ZoneOffset.UTC))) else syncId
+        var last = 0
+        for (i in 0 until cals.length()) {
+            val url = "$API/calendars/${URLEncoder.encode(cals.getJSONObject(i).getString("id"), "UTF-8")}/events/${URLEncoder.encode(id, "UTF-8")}"
+            val r = if (scope == 2 && newRule != null)
+                call("PATCH", "$url?sendUpdates=none", g + ("Content-Type" to "application/json"), JSONObject().put("recurrence", org.json.JSONArray().put("RRULE:$newRule")).toString())
+            else call("DELETE", "$url?sendUpdates=none", g)
+            last = r.first
+            if (r.first in 200..299 || r.first == 410) { cacheAt = 0; return true }
+        }
+        // not found anywhere = it never existed in Google (local-only event)
+        if (last == 404) { cacheAt = 0; return true }
+        lastError = "מחיקה בגוגל $last"; return false
+    }
+
     private fun call(method: String, url: String, headers: Map<String, String>, body: String? = null): Pair<Int, String> {
         val c = URL(url).openConnection() as HttpURLConnection
         try {
