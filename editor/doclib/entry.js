@@ -1,4 +1,4 @@
-import { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, LevelFormat, ShadingType, UnderlineType, Header, Footer, PageNumber, ExternalHyperlink, HeadingLevel, PageBreak, ColumnBreak, FootnoteReferenceRun, CommentRangeStart, CommentRangeEnd, CommentReference, InsertedTextRun, DeletedTextRun, PageOrientation, TableBorders, BorderStyle, LineRuleType } from 'docx';
+import { Document, Packer, Paragraph, TextRun, ImageRun, Table, TableRow, TableCell, WidthType, AlignmentType, LevelFormat, ShadingType, UnderlineType, Header, Footer, PageNumber, ExternalHyperlink, HeadingLevel, PageBreak, ColumnBreak, FootnoteReferenceRun, CommentRangeStart, CommentRangeEnd, CommentReference, InsertedTextRun, DeletedTextRun, PageOrientation, TableBorders, BorderStyle, LineRuleType, HorizontalPositionRelativeFrom, VerticalPositionRelativeFrom, TextWrappingType } from 'docx';
 import mammoth from 'mammoth/mammoth.browser.js';
 import JSZip from 'jszip';
 
@@ -143,7 +143,10 @@ async function htmlToDocxB64(html, title, meta) {
         const aw = parseFloat(node.getAttribute('width')), ah = parseFloat(node.getAttribute('height'));
         if (!(pw > 0) && aw > 0 && ah > 0) { w = Math.round(Math.min(aw, 600)); h = Math.round(ah * Math.min(aw, 600) / aw); }
         else { const k = pw > 0 ? Math.min(2, (600 * pw / 100) / w) : Math.min(1, 480 / w); w = Math.round(w * k); h = Math.round(h * k); }
-        runs.push(new ImageRun({ type, data: b64ToBytes(m[2]), transformation: { width: w, height: h } }));
+        const ax = parseFloat(node.getAttribute('data-ax')), ay = parseFloat(node.getAttribute('data-ay'));
+        const opt = { type, data: b64ToBytes(m[2]), transformation: { width: w, height: h } };
+        if (isFinite(ax) && isFinite(ay)) opt.floating = { horizontalPosition: { relative: HorizontalPositionRelativeFrom.MARGIN, offset: Math.round(ax * 9525) }, verticalPosition: { relative: VerticalPositionRelativeFrom.PARAGRAPH, offset: Math.round(ay * 9525) }, allowOverlap: true, wrap: { type: TextWrappingType.NONE } };
+        runs.push(new ImageRun(opt));
         return;
       }
       const s2 = Object.assign({}, st);
@@ -421,6 +424,7 @@ function applyRunStyles(html) {
     if (v(line) != null) css += 'line-height:' + (v(line) === 240 ? '1.2' : (v(line) / 240).toFixed(2)) + ';';
     p.removeAttribute('class'); if (css) p.setAttribute('style', css);
   });
+  doc.querySelectorAll('td p, th p').forEach(p => { const st = p.getAttribute('style') || ''; if (!/margin-top/.test(st)) p.style.marginTop = '0'; if (!/margin-bottom/.test(st)) p.style.marginBottom = '0'; if (!/line-height/.test(st)) p.style.lineHeight = '1.2'; });
   doc.querySelectorAll('body > p').forEach(p => { if (!p.textContent && !p.children.length) { p.innerHTML = '<br>'; if (!/line-height/.test(p.getAttribute('style') || '')) p.setAttribute('style', (p.getAttribute('style') || '') + 'line-height:1.2;'); } });
   doc.querySelectorAll('hr.pb,hr.cb').forEach(h => { [h.previousElementSibling, h.nextElementSibling].forEach(n => { if (n && n.tagName === 'P' && !n.textContent && !n.children.length) n.remove(); }); });
   const noteText = (id) => {
@@ -473,7 +477,15 @@ async function imageSizes(b64, html) {
     const blips = Array.from(dw.getElementsByTagName('*')).filter(e => e.localName === 'blip');
     if (!blips.length) return;
     const e = Array.from(dw.getElementsByTagNameNS(WP, 'extent'))[0];
-    ext.push(e ? [parseInt(e.getAttribute('cx') || '0', 10), parseInt(e.getAttribute('cy') || '0', 10)] : null);
+    const rec = e ? [parseInt(e.getAttribute('cx') || '0', 10), parseInt(e.getAttribute('cy') || '0', 10)] : null;
+    const an = Array.from(dw.getElementsByTagNameNS(WP, 'anchor'))[0];
+    if (rec && an) {
+      const ph = Array.from(an.getElementsByTagNameNS(WP, 'positionH'))[0], pv = Array.from(an.getElementsByTagNameNS(WP, 'positionV'))[0];
+      const off = n => { const o = n && Array.from(n.getElementsByTagNameNS(WP, 'posOffset'))[0]; return o ? parseInt(o.textContent, 10) : null; };
+      const hx = off(ph), vy = off(pv);
+      if (hx != null && vy != null && ph.getAttribute('relativeFrom') === 'margin' && pv.getAttribute('relativeFrom') === 'paragraph') rec.anchor = [Math.round(hx / 9525), Math.round(vy / 9525)];
+    }
+    ext.push(rec);
   });
   const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
   const imgs = Array.from(doc.querySelectorAll('img'));
@@ -482,7 +494,11 @@ async function imageSizes(b64, html) {
     const e = ext[i]; if (!e || !e[0] || !e[1]) return;
     const w = Math.round(e[0] / 9525), h = Math.round(e[1] / 9525);
     im.setAttribute('width', String(w)); im.setAttribute('height', String(h));
-    im.setAttribute('style', 'max-width:100%;height:auto;');
+    if (e.anchor) {
+      im.setAttribute('data-ax', String(e.anchor[0])); im.setAttribute('data-ay', String(e.anchor[1]));
+      im.setAttribute('style', 'position:absolute;left:' + e.anchor[0] + 'px;top:' + e.anchor[1] + 'px;width:' + w + 'px;height:' + h + 'px;max-width:none;margin:0;border-radius:0;pointer-events:none;');
+      const par = im.closest('p'); if (par) par.style.position = 'relative';
+    } else im.setAttribute('style', 'max-width:100%;height:auto;');
   });
   return doc.body.innerHTML;
 }
@@ -594,6 +610,7 @@ async function tableLayout(b64, html) {
         let css = 'line-height:1.25;padding:2px 5px;';
         if (fill && /^[0-9a-f]{6}$/i.test(fill)) css += 'background-color:#' + fill + ';';
         hc.setAttribute('style', (hc.getAttribute('style') ? hc.getAttribute('style') + ';' : '') + css);
+        hc.querySelectorAll('p').forEach(pp => { const st = pp.getAttribute('style') || ''; let add = ''; if (!/margin-top/.test(st)) add += 'margin-top:0;'; if (!/margin-bottom/.test(st)) add += 'margin-bottom:0;'; if (!/line-height/.test(st)) add += 'line-height:1.2;'; if (add) pp.setAttribute('style', st + (st && !/;\s*$/.test(st) ? ';' : '') + add); });
         if (rtlTbl) hc.querySelectorAll('p').forEach(pp => { if (!/direction:/.test(pp.getAttribute('style') || '')) pp.setAttribute('style', (pp.getAttribute('style') || '') + 'direction:rtl;unicode-bidi:isolate;'); });
       });
     });
