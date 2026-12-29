@@ -418,9 +418,10 @@ function applyRunStyles(html) {
     if (v(first) != null && v(first) !== 0) css += 'text-indent:' + (v(first) / 15).toFixed(1) + 'px;';
     if (v(before) != null) css += 'margin-top:' + (v(before) / 15).toFixed(1) + 'px;';
     if (v(after) != null) css += 'margin-bottom:' + (v(after) / 15).toFixed(1) + 'px;';
-    if (v(line) != null && v(line) !== 240) css += 'line-height:' + (v(line) / 240).toFixed(2) + ';';
+    if (v(line) != null) css += 'line-height:' + (v(line) === 240 ? '1.2' : (v(line) / 240).toFixed(2)) + ';';
     p.removeAttribute('class'); if (css) p.setAttribute('style', css);
   });
+  doc.querySelectorAll('body > p').forEach(p => { if (!p.textContent && !p.children.length) { p.innerHTML = '<br>'; if (!/line-height/.test(p.getAttribute('style') || '')) p.setAttribute('style', (p.getAttribute('style') || '') + 'line-height:1.2;'); } });
   doc.querySelectorAll('hr.pb,hr.cb').forEach(h => { [h.previousElementSibling, h.nextElementSibling].forEach(n => { if (n && n.tagName === 'P' && !n.textContent && !n.children.length) n.remove(); }); });
   const noteText = (id) => {
     const li = doc.getElementById(id); if (!li) return '';
@@ -487,6 +488,16 @@ async function imageSizes(b64, html) {
 }
 function upToName(n, name) { while (n) { if (n.localName === name) return n; n = n.parentNode; } return null; }
 
+/** w:shd -> CSS colour: a plain fill, or a grey for patterns such as pct10 with fill="auto" */
+function shdColor(shd) {
+  if (!shd) return null;
+  const f = wattr(shd, 'fill'); if (f && /^[0-9a-f]{6}$/i.test(f)) return f;
+  const v = wattr(shd, 'val') || '', m = /^pct(\d+)$/.exec(v);
+  if (m) { let c = wattr(shd, 'color'); const k = Math.min(100, parseInt(m[1], 10)) / 100; const base = c && /^[0-9a-f]{6}$/i.test(c) ? c : '000000';
+    const ch = i => Math.round(255 - (255 - parseInt(base.substr(i, 2), 16)) * k).toString(16).padStart(2, '0'); return ch(0) + ch(2) + ch(4); }
+  if (v === 'solid') { const c = wattr(shd, 'color'); if (c && /^[0-9a-f]{6}$/i.test(c)) return c; }
+  return null;
+}
 /** mammoth drops the table design; read widths, direction and cell shading from the docx itself. */
 async function tableLayout(b64, html) {
   const zip = await JSZip.loadAsync(b64ToBytes(b64));
@@ -571,9 +582,9 @@ async function tableLayout(b64, html) {
       tcs.forEach((tc, ci) => {
         const hc = hcells[ci]; if (!hc) return;
         const tcPr = kids(tc, 'tcPr')[0], shd = tcPr && kids(tcPr, 'shd')[0];
-        let fill = shd && wattr(shd, 'fill');
-        if (!(fill && /^[0-9a-f]{6}$/i.test(fill))) {
-          const pp = kids(tc, 'p')[0], ppr = pp && kids(pp, 'pPr')[0], ps = ppr && kids(ppr, 'shd')[0]; fill = ps && wattr(ps, 'fill');
+        let fill = shdColor(shd);
+        if (!fill) {
+          const pp = kids(tc, 'p')[0], ppr = pp && kids(pp, 'pPr')[0], ps = ppr && kids(ppr, 'shd')[0]; fill = shdColor(ps);
         }
         if (!(fill && /^[0-9a-f]{6}$/i.test(fill)) && tsId && TSTY[tsId]) {
           const st = TSTY[tsId];
