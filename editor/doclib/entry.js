@@ -140,7 +140,9 @@ async function htmlToDocxB64(html, title, meta) {
         if (type === 'webp') return;
         let [w, h] = await imgSize(src);
         const pw = parseFloat(node.getAttribute('data-pw'));
-        const k = pw > 0 ? Math.min(2, (600 * pw / 100) / w) : Math.min(1, 480 / w); w = Math.round(w * k); h = Math.round(h * k);
+        const aw = parseFloat(node.getAttribute('width')), ah = parseFloat(node.getAttribute('height'));
+        if (!(pw > 0) && aw > 0 && ah > 0) { w = Math.round(Math.min(aw, 600)); h = Math.round(ah * Math.min(aw, 600) / aw); }
+        else { const k = pw > 0 ? Math.min(2, (600 * pw / 100) / w) : Math.min(1, 480 / w); w = Math.round(w * k); h = Math.round(h * k); }
         runs.push(new ImageRun({ type, data: b64ToBytes(m[2]), transformation: { width: w, height: h } }));
         return;
       }
@@ -320,15 +322,41 @@ async function tagRuns(b64) {
   if (!df || !sf) return { ab: b64ToBytes(b64).buffer, map: [] };
   const xml = new DOMParser().parseFromString(await df.async('string'), 'application/xml');
   const names = new Set();
+  // font size that comes from the document's styles (document defaults, paragraph style, table style) rather than from the run itself
+  const sx = new DOMParser().parseFromString(await sf.async('string'), 'application/xml');
+  const sty = {}; let defP = null;
+  Array.from(sx.getElementsByTagNameNS(WNS, 'style')).forEach(st => {
+    const id = wattr(st, 'styleId'); if (!id) return;
+    const rp = kids(st, 'rPr')[0], z = rp && kids(rp, 'sz')[0], bo = kids(st, 'basedOn')[0];
+    sty[id] = { sz: z ? wattr(z, 'val') : null, base: bo ? wattr(bo, 'val') : null };
+    if (wattr(st, 'type') === 'paragraph' && wattr(st, 'default') === '1') defP = id;
+  });
+  const dd = sx.getElementsByTagNameNS(WNS, 'docDefaults')[0];
+  const ddRp = dd && kids(dd, 'rPrDefault')[0], ddR = ddRp && kids(ddRp, 'rPr')[0], ddSz = ddR && kids(ddR, 'sz')[0];
+  const docSz = ddSz ? wattr(ddSz, 'val') : null;
+  const chainSz = id => { for (let i = 0; id && sty[id] && i < 12; i++) { if (sty[id].sz) return sty[id].sz; id = sty[id].base; } return null; };
+  const upTo = (n, name) => { while (n && n.localName !== name) n = n.parentNode; return n; };
+  const styleSz = r => {
+    const par = upTo(r, 'p'); let ps = null;
+    if (par) { const ppr = kids(par, 'pPr')[0], pst = ppr && kids(ppr, 'pStyle')[0]; ps = pst ? wattr(pst, 'val') : null; }
+    let z = chainSz(ps || defP) ;
+    if (!z) { const tb = upTo(r, 'tbl'), tpr = tb && kids(tb, 'tblPr')[0], ts = tpr && kids(tpr, 'tblStyle')[0]; if (ts) z = chainSz(wattr(ts, 'val')); }
+    if (!z && ps && defP) z = chainSz(defP);
+    return z || docSz;
+  };
   const runs = xml.getElementsByTagNameNS(WNS, 'r');
   for (const r of Array.from(runs)) {
-    const pr = Array.from(r.children).find(c => c.localName === 'rPr'); if (!pr) continue;
-    if (Array.from(pr.children).some(c => c.localName === 'rStyle')) continue;
+    let pr = Array.from(r.children).find(c => c.localName === 'rPr');
+    if (pr && Array.from(pr.children).some(c => c.localName === 'rStyle')) continue;
+    if (!pr && !Array.from(r.children).some(c => c.localName === 't')) continue;
+    const inherited = styleSz(r);
+    if (!pr) { if (!inherited || inherited === '22' || inherited === '24') continue; pr = xml.createElementNS(WNS, 'w:rPr'); r.insertBefore(pr, r.firstChild); }
     const g = n => Array.from(pr.children).find(c => c.localName === n);
     let col = wattr(g('color'), 'val'); if (!col || !/^[0-9a-f]{6}$/i.test(col) || /^000000$/i.test(col)) col = null;
     let hl = wattr(g('highlight'), 'val'); if (!hl || hl === 'none' || !HL[hl]) hl = null;
     const shd = g('shd'); let sh = shd && wattr(shd, 'fill'); if (!sh || !/^[0-9a-f]{6}$/i.test(sh)) sh = null;
     let sz = wattr(g('sz'), 'val'); if (!sz || !/^\d+$/.test(sz)) sz = null;
+    if (!sz && inherited && /^\d+$/.test(inherited) && inherited !== '22' && inherited !== '24') sz = inherited;
     let fn = wattr(g('rFonts'), 'ascii') || wattr(g('rFonts'), 'cs'); let fi = null;
     if (fn && !/^(Arial|Calibri|Times New Roman)$/i.test(fn)) { fi = FONTS.indexOf(fn); if (fi < 0) { FONTS.push(fn); fi = FONTS.length - 1; } }
     if (!col && !hl && !sh && !sz && fi == null) continue;
@@ -364,6 +392,7 @@ async function tagRuns(b64) {
 }
 
 function applyRunStyles(html) {
+  html = html.replace(/<p><\/p>/g, '<p><br></p>');
   if (!/dc_|dp_|<dl>|footnote-ref|endnote-ref|comment-ref|hr class/.test(html)) return html;
   const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
   doc.querySelectorAll('span[class^="dc_"]').forEach(sp => {
@@ -419,14 +448,43 @@ async function docxToHtml(b64) {
   try { src = await tagRuns(b64); } catch (e) { src = { ab: b64ToBytes(b64).buffer, map: [] }; }
   const styleMap = ['u => u', 'strike => s', "p[style-name='Title'] => h1:fresh", "p[style-name='Heading 1'] => h1:fresh", "p[style-name='Heading 2'] => h2:fresh", "p[style-name='Heading 3'] => h3:fresh", 'comment-reference => sup', "br[type='page'] => hr.pb", "br[type='column'] => hr.cb"]
     .concat(src.map.map(n => "r[style-name='" + n + "'] => span." + n)).concat((src.pmap || []).map(n => "p[style-name='" + n + "'] => p." + n + ':fresh'));
-  const r = await mammoth.convertToHtml({ arrayBuffer: src.ab }, { styleMap });
+  const r = await mammoth.convertToHtml({ arrayBuffer: src.ab }, { styleMap, ignoreEmptyParagraphs: false });
   let html = applyRunStyles(r.value);
+  try { html = await imageSizes(b64, html); } catch (e) {}
   try { return await tableLayout(b64, html); } catch (e) { return html; }
 }
 
 const WNS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const wattr = (el, n) => el ? (el.getAttributeNS(WNS, n) || el.getAttribute('w:' + n)) : null;
 function kids(el, name) { return Array.from(el.children).filter(c => c.localName === name); }
+
+/** mammoth gives pictures their natural pixel size: use the size the document gives them (wp:extent, in EMU). */
+async function imageSizes(b64, html) {
+  if (html.indexOf('<img') < 0) return html;
+  const zip = await JSZip.loadAsync(b64ToBytes(b64));
+  const f = zip.file('word/document.xml'); if (!f) return html;
+  const xml = new DOMParser().parseFromString(await f.async('string'), 'application/xml');
+  const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+  const ext = [];
+  Array.from(xml.getElementsByTagNameNS(WNS, 'drawing')).forEach(dw => {
+    if (upToName(dw, 'Fallback')) return;
+    const blips = Array.from(dw.getElementsByTagName('*')).filter(e => e.localName === 'blip');
+    if (!blips.length) return;
+    const e = Array.from(dw.getElementsByTagNameNS(WP, 'extent'))[0];
+    ext.push(e ? [parseInt(e.getAttribute('cx') || '0', 10), parseInt(e.getAttribute('cy') || '0', 10)] : null);
+  });
+  const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
+  const imgs = Array.from(doc.querySelectorAll('img'));
+  if (!imgs.length || imgs.length !== ext.length) return html;
+  imgs.forEach((im, i) => {
+    const e = ext[i]; if (!e || !e[0] || !e[1]) return;
+    const w = Math.round(e[0] / 9525), h = Math.round(e[1] / 9525);
+    im.setAttribute('width', String(w)); im.setAttribute('height', String(h));
+    im.setAttribute('style', 'max-width:100%;height:auto;');
+  });
+  return doc.body.innerHTML;
+}
+function upToName(n, name) { while (n) { if (n.localName === name) return n; n = n.parentNode; } return null; }
 
 /** mammoth drops the table design; read widths, direction and cell shading from the docx itself. */
 async function tableLayout(b64, html) {
@@ -435,6 +493,9 @@ async function tableLayout(b64, html) {
   const xml = new DOMParser().parseFromString(await f.async('string'), 'application/xml');
   const body = xml.getElementsByTagNameNS(WNS, 'body')[0]; if (!body) return html;
   const tbls = kids(body, 'tbl');
+  const sp0 = Array.from(xml.getElementsByTagNameNS(WNS, 'sectPr')).pop();
+  let pageText = 0;
+  if (sp0) { const pg = kids(sp0, 'pgSz')[0], mg = kids(sp0, 'pgMar')[0]; if (pg && mg) pageText = parseInt(wattr(pg, 'w') || '0', 10) - parseInt(wattr(mg, 'left') || '0', 10) - parseInt(wattr(mg, 'right') || '0', 10); }
   const doc = new DOMParser().parseFromString('<body>' + html + '</body>', 'text/html');
   const hts = Array.from(doc.body.children).filter(e => e.tagName === 'TABLE');
   if (!tbls.length || tbls.length !== hts.length) return html;
@@ -443,6 +504,22 @@ async function tableLayout(b64, html) {
     const pr = kids(t, 'tblPr')[0];
     const bidi = pr && kids(pr, 'bidiVisual')[0];
     ht.setAttribute('dir', bidi ? 'rtl' : 'ltr');
+    // table width (relative to the text width of the page) and alignment
+    try {
+      const tw = pr && kids(pr, 'tblW')[0], tt = tw && wattr(tw, 'type'), tv = tw ? parseInt(wattr(tw, 'w') || '0', 10) : 0;
+      let pctW = null;
+      if (tt === 'pct' && tv) pctW = tv > 100 ? tv / 50 : tv; // 50ths of a percent
+      else if (tt === 'dxa' && tv && pageText) pctW = tv * 100 / pageText;
+      if (pctW && pctW < 98) {
+        const jcE = pr && kids(pr, 'jc')[0], jcv = jcE ? wattr(jcE, 'val') : null;
+        const toRight = bidi ? !(jcv === 'right' || jcv === 'left' || jcv === 'end') || jcv === 'start' : (jcv === 'right' || jcv === 'end');
+        const center = jcv === 'center';
+        ht.style.width = Math.min(100, pctW).toFixed(1) + '%'; ht.style.minWidth = 'min(100%, 300px)';
+        ht.style.marginLeft = center || toRight ? 'auto' : '0'; ht.style.marginRight = center || !toRight ? (center ? 'auto' : '0') : '0';
+        if (toRight && !center) { ht.style.marginLeft = 'auto'; ht.style.marginRight = '0'; }
+        else if (!center) { ht.style.marginLeft = '0'; ht.style.marginRight = 'auto'; }
+      }
+    } catch (e) {}
     const grid = kids(t, 'tblGrid')[0];
     if (grid) {
       const ws = kids(grid, 'gridCol').map(c => parseInt(wattr(c, 'w') || '0', 10)).filter(n => n > 0);
@@ -457,6 +534,11 @@ async function tableLayout(b64, html) {
     kids(t, 'tr').forEach((tr, ri) => {
       const hr = hrows[ri]; if (!hr) return;
       const hcells = Array.from(hr.children).filter(c => c.tagName === 'TD' || c.tagName === 'TH');
+      const trp = kids(tr, 'trPr')[0], trh = trp && kids(trp, 'trHeight')[0], hv = trh ? parseInt(wattr(trh, 'val') || '0', 10) : 0;
+      hcells.forEach(c => {
+        if (hv > 0) c.style.height = Math.round(hv / 15) + 'px';
+        if (!c.textContent.trim() && !c.querySelector('img')) c.innerHTML = '<p><br></p>';
+      });
       const tcs = kids(tr, 'tc').filter(tc => {
         const tcPr = kids(tc, 'tcPr')[0], vm = tcPr && kids(tcPr, 'vMerge')[0];
         return !(vm && wattr(vm, 'val') !== 'restart');
