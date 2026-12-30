@@ -204,10 +204,10 @@ function homePanel(P){
     ['¶‹', 'כיוון פסקה משמאל לימין', function(){ setDir('ltr'); }, function(){ var b = blockInfo(); return b && b.dir === 'ltr'; }]
   ]));
   P.appendChild(grp([
-    ['☰', 'יישור לשני הצדדים', function(){ A.cmd('justifyFull'); }, function(){ return qs('justifyFull'); }],
-    ['⇤', 'יישור לשמאל', function(){ A.cmd('justifyLeft'); }, function(){ return qs('justifyLeft'); }],
-    ['☷', 'מרכוז', function(){ A.cmd('justifyCenter'); }, function(){ return qs('justifyCenter'); }],
-    ['⇥', 'יישור לימין', function(){ A.cmd('justifyRight'); }, function(){ return qs('justifyRight'); }]
+    [alIcon('justify'), 'יישור לשני הצדדים', function(){ setAlign('justify'); }, function(){ return curAlign() === 'justify'; }],
+    [alIcon('left'), 'יישור לשמאל', function(){ setAlign('left'); }, function(){ return curAlign() === 'left'; }],
+    [alIcon('center'), 'מרכוז', function(){ setAlign('center'); }, function(){ return curAlign() === 'center'; }],
+    [alIcon('right'), 'יישור לימין', function(){ setAlign('right'); }, function(){ return curAlign() === 'right'; }]
   ].reverse()));
   P.appendChild(row('¶', 'עיצוב פיסקה', paraDialog, { sub: true }));
   P.appendChild(sub('Aa', 'סגנונות', function(b, close){
@@ -220,6 +220,21 @@ function homePanel(P){
 }
 function blockInfo(){ var b = blockOf(curEl()); if(!b) return null; var d = b.getAttribute('dir') || (b.closest && b.closest('[dir]') ? b.closest('[dir]').getAttribute('dir') : ''); return { el: b, dir: d }; }
 function blockOf(n){ while(n && n !== ed){ if(/^(P|DIV|H[1-6]|LI|BLOCKQUOTE|TD|TH)$/.test(n.tagName)) return n; n = n.parentNode; } return null; }
+function alIcon(k){
+  var w = { left: [18, 11, 18, 11], right: [18, 11, 18, 11], center: [18, 11, 18, 11], justify: [18, 18, 18, 18] }[k], out = '';
+  w.forEach(function(n, r){ var x = k === 'right' ? 21 - n : k === 'center' ? 12 - n / 2 : 3; out += '<rect x="' + x + '" y="' + (4 + r * 5) + '" width="' + n + '" height="2" rx="1" fill="currentColor"/>'; });
+  return '<svg viewBox="0 0 24 24" width="24" height="24" style="display:block;margin:auto">' + out + '</svg>';
+}
+function curAlign(){
+  var b = blockInfo(); if(!b || !b.el) return '';
+  var cs = g.getComputedStyle(b.el), a = cs.textAlign, rtl = cs.direction === 'rtl';
+  if(a === 'start') a = rtl ? 'right' : 'left'; else if(a === 'end') a = rtl ? 'left' : 'right';
+  return a === 'match-parent' ? '' : a;
+}
+function setAlign(v){
+  eachBlock(function(b){ b.removeAttribute('align'); b.style.textAlign = v; });
+  A.changed();
+}
 function setDir(d){ eachBlock(function(b){ b.setAttribute('dir', d); b.style.textAlign = ''; }); }
 function indent(dir){
   var bl = blocksInSel();
