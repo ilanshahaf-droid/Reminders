@@ -1523,22 +1523,37 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                 LaunchedEffect(guestIn, contactsOk) {
                     val q = guestIn.trim()
                     if (q.length < 2 || q.contains(' ').not() && false) { sugg = emptyList(); return@LaunchedEffect }
-                    if (!contactsOk) { if (!askedContacts) { askedContacts = true; contactsPerm.launch(Manifest.permission.READ_CONTACTS) }; return@LaunchedEffect }
+                    if (!contactsOk && !askedContacts) { askedContacts = true; contactsPerm.launch(Manifest.permission.READ_CONTACTS) }
                     kotlinx.coroutines.delay(150)
                     sugg = withContext(Dispatchers.IO) {
                         runCatching {
                             val out = LinkedHashMap<String, String>()
                             val like = "%" + q.replace("%", "") + "%"
-                            ctx.contentResolver.query(android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                            // people already seen on calendar events (synced from Google too)
+                            runCatching {
+                                ctx.contentResolver.query(CalendarContract.Attendees.CONTENT_URI, arrayOf(CalendarContract.Attendees.ATTENDEE_EMAIL, CalendarContract.Attendees.ATTENDEE_NAME),
+                                    CalendarContract.Attendees.ATTENDEE_NAME + " LIKE ? OR " + CalendarContract.Attendees.ATTENDEE_EMAIL + " LIKE ?", arrayOf(like, like), CalendarContract.Attendees._ID + " DESC LIMIT 60")?.use { c ->
+                                    while (c.moveToNext() && out.size < 6) { val m = c.getString(0)?.trim().orEmpty(); if (m.contains("@") && !m.contains("calendar.google.com")) out.putIfAbsent(m.lowercase(), c.getString(1).orEmpty()) }
+                                }
+                            }
+                            if (contactsOk) ctx.contentResolver.query(android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI,
                                 arrayOf(android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS, android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME),
                                 android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME + " LIKE ? OR " + android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS + " LIKE ?",
                                 arrayOf(like, like), android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME + " COLLATE LOCALIZED ASC")?.use { c ->
-                                while (c.moveToNext() && out.size < 6) { val m = c.getString(0)?.trim().orEmpty(); if (m.contains("@")) out.putIfAbsent(m.lowercase(), c.getString(1).orEmpty()) }
+                                while (c.moveToNext() && out.size < 8) { val m = c.getString(0)?.trim().orEmpty(); if (m.contains("@")) { val k = m.lowercase(); if (out[k].isNullOrBlank()) out[k] = c.getString(1).orEmpty() } }
                             }
                             out.entries.map { it.key to it.value }
                         }.getOrDefault(emptyList())
                     }
                 }
+                sugg.filter { sg -> guests.none { it.equals(sg.first, true) } }.forEach { sg ->
+                    Row(Modifier.fillMaxWidth().clickable { guests.add(sg.first); guestIn = ""; sugg = emptyList() }.padding(vertical = 8.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("👤", fontSize = 16.sp); Spacer(Modifier.width(8.dp))
+                        Column { if (sg.second.isNotBlank()) Text(sg.second, fontSize = 15.sp, fontWeight = FontWeight.Medium); Text(sg.first, fontSize = 13.sp, color = Color.Gray) }
+                    }
+                }
+                if (guestIn.trim().length >= 2 && !contactsOk) Text("כדי לקבל הצעות מאנשי הקשר צריך לאשר הרשאה (לחץ כאן)", fontSize = 13.sp, color = Color(0xFFE91E63), modifier = Modifier.clickable { contactsPerm.launch(Manifest.permission.READ_CONTACTS) }.padding(6.dp))
+                else if (guestIn.trim().length >= 2 && sugg.isEmpty() && !guestIn.contains("@")) Text("לא נמצאו התאמות באנשי הקשר וביומן", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(guestIn, { guestIn = it }, Modifier.weight(1f), label = { Text("כתובת מייל של אורח") }, singleLine = true)
                     TextButton({
@@ -1546,12 +1561,6 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                         if (g.contains("@") && guests.none { it.equals(g, true) }) { guests.add(g); guestIn = "" }
                         else android.widget.Toast.makeText(ctx, "כתובת מייל לא תקינה", android.widget.Toast.LENGTH_SHORT).show()
                     }) { Text("הוסף") }
-                }
-                sugg.filter { sg -> guests.none { it.equals(sg.first, true) } }.forEach { sg ->
-                    Row(Modifier.fillMaxWidth().clickable { guests.add(sg.first); guestIn = ""; sugg = emptyList() }.padding(vertical = 8.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("👤", fontSize = 16.sp); Spacer(Modifier.width(8.dp))
-                        Column { if (sg.second.isNotBlank()) Text(sg.second, fontSize = 15.sp, fontWeight = FontWeight.Medium); Text(sg.first, fontSize = 13.sp, color = Color.Gray) }
-                    }
                 }
                 OutlinedTextField(loc, { loc = it }, Modifier.fillMaxWidth(), label = { Text("מיקום") }, singleLine = true)
                 if (loc.isNotBlank()) OutlinedTextField(travel, { v -> travel = v.filter { it.isDigit() }.take(3) }, Modifier.fillMaxWidth(), label = { Text("זמן נסיעה (דקות)") }, singleLine = true,
