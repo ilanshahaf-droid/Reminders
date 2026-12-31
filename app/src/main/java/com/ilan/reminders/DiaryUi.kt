@@ -1516,6 +1516,29 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                         TextButton({ guests.remove(g) }) { Text("✕", color = RED) }
                     }
                 }
+                var contactsOk by remember { mutableStateOf(androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
+                var askedContacts by remember { mutableStateOf(false) }
+                val contactsPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { contactsOk = it }
+                var sugg by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+                LaunchedEffect(guestIn, contactsOk) {
+                    val q = guestIn.trim()
+                    if (q.length < 2 || q.contains(' ').not() && false) { sugg = emptyList(); return@LaunchedEffect }
+                    if (!contactsOk) { if (!askedContacts) { askedContacts = true; contactsPerm.launch(Manifest.permission.READ_CONTACTS) }; return@LaunchedEffect }
+                    kotlinx.coroutines.delay(150)
+                    sugg = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val out = LinkedHashMap<String, String>()
+                            val like = "%" + q.replace("%", "") + "%"
+                            ctx.contentResolver.query(android.provider.ContactsContract.CommonDataKinds.Email.CONTENT_URI,
+                                arrayOf(android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS, android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME),
+                                android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME + " LIKE ? OR " + android.provider.ContactsContract.CommonDataKinds.Email.ADDRESS + " LIKE ?",
+                                arrayOf(like, like), android.provider.ContactsContract.CommonDataKinds.Email.DISPLAY_NAME + " COLLATE LOCALIZED ASC")?.use { c ->
+                                while (c.moveToNext() && out.size < 6) { val m = c.getString(0)?.trim().orEmpty(); if (m.contains("@")) out.putIfAbsent(m.lowercase(), c.getString(1).orEmpty()) }
+                            }
+                            out.entries.map { it.key to it.value }
+                        }.getOrDefault(emptyList())
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(guestIn, { guestIn = it }, Modifier.weight(1f), label = { Text("כתובת מייל של אורח") }, singleLine = true)
                     TextButton({
@@ -1523,6 +1546,12 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                         if (g.contains("@") && guests.none { it.equals(g, true) }) { guests.add(g); guestIn = "" }
                         else android.widget.Toast.makeText(ctx, "כתובת מייל לא תקינה", android.widget.Toast.LENGTH_SHORT).show()
                     }) { Text("הוסף") }
+                }
+                sugg.filter { sg -> guests.none { it.equals(sg.first, true) } }.forEach { sg ->
+                    Row(Modifier.fillMaxWidth().clickable { guests.add(sg.first); guestIn = ""; sugg = emptyList() }.padding(vertical = 8.dp, horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("👤", fontSize = 16.sp); Spacer(Modifier.width(8.dp))
+                        Column { if (sg.second.isNotBlank()) Text(sg.second, fontSize = 15.sp, fontWeight = FontWeight.Medium); Text(sg.first, fontSize = 13.sp, color = Color.Gray) }
+                    }
                 }
                 OutlinedTextField(loc, { loc = it }, Modifier.fillMaxWidth(), label = { Text("מיקום") }, singleLine = true)
                 if (loc.isNotBlank()) OutlinedTextField(travel, { v -> travel = v.filter { it.isDigit() }.take(3) }, Modifier.fillMaxWidth(), label = { Text("זמן נסיעה (דקות)") }, singleLine = true,
