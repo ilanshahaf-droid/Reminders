@@ -1529,6 +1529,8 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                         runCatching {
                             val out = LinkedHashMap<String, String>()
                             val like = "%" + q.replace("%", "") + "%"
+                            // the Google account's own contacts and the addresses it collected from Gmail
+                            GoogleCal.searchPeople(ctx, q).forEach { out.putIfAbsent(it.first, it.second) }
                             // people already seen on calendar events (synced from Google too)
                             runCatching {
                                 ctx.contentResolver.query(CalendarContract.Attendees.CONTENT_URI, arrayOf(CalendarContract.Attendees.ATTENDEE_EMAIL, CalendarContract.Attendees.ATTENDEE_NAME),
@@ -1553,6 +1555,7 @@ private fun EventEditor(target: EditTarget, cals: List<Cal>, visible: Set<Long>,
                     }
                 }
                 if (guestIn.trim().length >= 2 && !contactsOk) Text("כדי לקבל הצעות מאנשי הקשר צריך לאשר הרשאה (לחץ כאן)", fontSize = 13.sp, color = Color(0xFFE91E63), modifier = Modifier.clickable { contactsPerm.launch(Manifest.permission.READ_CONTACTS) }.padding(6.dp))
+                else if (guestIn.trim().length >= 2 && GoogleCal.peopleDenied && sugg.isEmpty()) Text("אנשי הקשר של גוגל עדיין לא מחוברים: צריך לאשר הרשאת אנשי קשר בחיבור הגוגל בדף הווב (סדר יום ← יומן ← חיבור מחדש)", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 6.dp))
                 else if (guestIn.trim().length >= 2 && sugg.isEmpty() && !guestIn.contains("@")) Text("לא נמצאו התאמות באנשי הקשר וביומן", fontSize = 12.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(guestIn, { guestIn = it }, Modifier.weight(1f), label = { Text("כתובת מייל של אורח") }, singleLine = true)

@@ -154,6 +154,32 @@ object GoogleCal {
         return repeat && goneSeries[title.trim()]?.let { begin >= it.first } == true
     }
 
+    /** Google contacts + "other contacts" (people you wrote to in Gmail) through the People API; needs the contacts scopes in the stored grant */
+    @Volatile var peopleDenied = false
+    private var peopleWarm = 0L
+    fun searchPeople(ctx: Context, q: String): List<Pair<String, String>> {
+        val t = token(ctx) ?: return emptyList()
+        val g = mapOf("Authorization" to "Bearer $t")
+        val out = LinkedHashMap<String, String>()
+        fun run(kind: String, query: String) {
+            val r = call("GET", "https://people.googleapis.com/v1/$kind?query=" + URLEncoder.encode(query, "UTF-8") + "&readMask=names,emailAddresses&pageSize=10", g)
+            if (r.first == 403 || r.first == 401) { peopleDenied = true; return }
+            if (r.first != 200) return
+            peopleDenied = false
+            val arr = JSONObject(r.second).optJSONArray("results") ?: return
+            for (i in 0 until arr.length()) {
+                val pr = arr.getJSONObject(i).optJSONObject("person") ?: continue
+                val name = pr.optJSONArray("names")?.optJSONObject(0)?.optString("displayName").orEmpty()
+                val em = pr.optJSONArray("emailAddresses") ?: continue
+                for (k in 0 until em.length()) { val m = em.getJSONObject(k).optString("value").trim(); if (m.contains("@")) out.putIfAbsent(m.lowercase(), name) }
+            }
+        }
+        // Google asks for an empty "warm-up" search once before the first real one
+        if (System.currentTimeMillis() - peopleWarm > 30 * 60_000L) { run("people:searchContacts", ""); run("otherContacts:search", ""); peopleWarm = System.currentTimeMillis(); out.clear() }
+        run("people:searchContacts", q); run("otherContacts:search", q)
+        return out.entries.map { it.key to it.value }
+    }
+
     /** Deletes the Google copy of a locally deleted event and WAITS for the answer (call off the main thread).
      *  scope 0 = whole event, 1 = one occurrence (at [instanceBegin]), 2 = shorten the series with [newRule] (RRULE without the prefix). */
     fun deleteBySyncId(ctx: Context, syncId: String, scope: Int, instanceBegin: Long, allDay: Boolean, newRule: String?): Boolean {
